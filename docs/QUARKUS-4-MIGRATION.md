@@ -1,64 +1,70 @@
 # Quarkus 4 Migration
 
-## Target
+## Platform baseline verified
 
-Target Quarkus 4.0.x, aligned to the shared Numou platform's selected 4.0 patch, with Java 21 as the minimum runtime/compiler baseline. The shared `numou-framework` parent owns the platform BOM and Maven plugin versions.
+The canonical platform configuration is maintained in andalus-ai/numu:
 
-Do not add local versions to Quarkus extensions. Upgrade the shared parent/BOM first, then migrate and validate this capability in the same compatible Numou workspace.
+- Shared build parent: tech.kayys.numou:numou-parent:0.1.0-SNAPSHOT, at core/parent/pom.xml.
+- Core framework aggregator: tech.kayys.numou:numou-framework:0.1.0-SNAPSHOT, at core/pom.xml.
+- Both currently declare Java 21 and Quarkus platform version 4.0.2.
+- The shared parent imports the Quarkus BOM and manages compiler, Surefire and other shared build plugin versions.
 
-## Current repository findings
+The extracted Notification capability should inherit numou-parent directly. It should not inherit the Core reactor aggregator or introduce its own Quarkus BOM.
 
-- The root POM inherits `tech.kayys.numou:numou-framework:0.1.0-SNAPSHOT` through `../core/framework/pom.xml`.
-- That parent is outside this repository, so the Quarkus platform version and compiler configuration cannot be safely changed from this repository alone.
-- The REST adapter uses Quarkus extension coordinates such as `quarkus-rest` and `quarkus-rest-jackson`; verify their managed versions through the shared Quarkus 4 BOM.
-- `notification-provider-http` directly pins Jackson Databind 2.18.3. This is a migration risk because Quarkus 4 uses Jackson 3. Audit provider source imports and serialization contracts before changing it. Prefer keeping serialization behind the provider adapter and avoiding Jackson types in public APIs.
-- README was a placeholder and this repository did not contain an `AGENTS.md`; this milestone adds architecture and migration guidance.
+## Repository correction
+
+The Notification root POM previously inherited numou-framework with relative path ../core/framework/pom.xml. That path does not match the canonical Core repository layout, where the framework aggregator is core/pom.xml and the actual shared build parent is core/parent/pom.xml.
+
+The corrected root POM inherits numou-parent and uses ../numu/core/parent/pom.xml for a local workspace where the numu and numou-notification checkouts are siblings. An isolated checkout must resolve the published parent from the configured Maven repository.
+
+## Notification-specific migration risks
+
+- The REST adapter uses Quarkus extension coordinates such as quarkus-rest, quarkus-rest-jackson, quarkus-arc, quarkus-security, and quarkus-hibernate-validator; these should be version-managed by the inherited Quarkus BOM.
+- notification-provider-http directly pins Jackson Databind 2.18.3. This is a potential classpath/API conflict with the Quarkus 4 Jackson 3 stack. Do not blindly replace it: inspect source imports, provider serialization boundaries and tests, then either migrate to Jackson 3 or isolate a justified Jackson 2 dependency.
+- Hibernate ORM 8 / Jakarta Persistence 4 review is conditional: the visible persistence module is JDBC-oriented, so focus first on JDBC driver, transaction, SQL locking and migration compatibility.
+- Review all source/test imports for legacy javax.* APIs, direct Vert.x 4 APIs, Mutiny integration changes, and Quarkus 4 observability defaults.
 
 ## Required migration work
 
-### 1. Platform alignment
-- Upgrade the shared `numou-framework` parent to the selected Quarkus 4.0.x patch.
-- Set Java release/toolchain to 21 or newer in the shared parent.
-- Verify all Quarkus extensions used by this capability exist in the target platform BOM.
-- Remove leaf-module Quarkus versions and avoid duplicate platform BOM imports.
+### 1. Dependency and API audit
+- Inspect every module POM and effective dependency tree under the inherited Quarkus 4.0.2 BOM.
+- Search production and test sources for Jackson 2, legacy javax.*, Vert.x 4 APIs and deprecated Quarkus APIs.
+- Keep domain/application modules free of Quarkus, Jakarta REST, JDBC, provider SDK and serialization implementation dependencies.
+- Verify the REST/Jackson extension artifacts resolve under the selected platform BOM.
 
 ### 2. Jakarta and CDI
-- Search all sources/tests for legacy `javax.*` EE imports and migrate to supported `jakarta.*` APIs.
-- Review CDI 5 bean discovery, qualifiers, alternatives and lifecycle behavior.
+- Migrate legacy Java EE imports to supported jakarta.* APIs where required.
+- Review CDI bean discovery, qualifiers, alternatives and lifecycle behavior.
 - Verify security identity and authorization tests against the Quarkus 4 security stack.
 
 ### 3. Jackson 3
-- Audit all Jackson imports and serialization/deserialization behavior.
-- Migrate Jackson 2 APIs to Jackson 3 where used with Quarkus REST JSON integration.
-- Review renamed packages, modules, custom serializers/deserializers, date/time handling, unknown-property behavior and polymorphic payloads.
+- Audit Jackson imports and serialization/deserialization behavior in the HTTP provider and REST adapter.
+- Migrate Jackson 2 APIs to Jackson 3 where integrated with Quarkus REST JSON.
+- Review custom serializers/deserializers, date/time handling, unknown-property behavior and polymorphic payloads.
 - Do not leak Jackson classes into domain/application contracts.
-- Keep an explicit Jackson 2 dependency only if a provider boundary demonstrably requires it and classpath isolation is proven.
+- Keep Jackson 2 only where a provider boundary demonstrably requires it and classpath isolation is tested.
 
-### 4. Persistence
-- Review Hibernate ORM 8 / Jakarta Persistence 4 changes only if ORM is used; this repository currently declares JDBC persistence and PostgreSQL directly.
-- Validate JDBC driver compatibility, transaction boundaries, migration scripts, locking/lease queries and Testcontainers.
-- Ensure database integration tests cover concurrent delivery claims and tenant isolation.
-
-### 5. Vert.x and asynchronous APIs
-- Search for direct Vert.x APIs, Mutiny Vert.x bindings, callbacks and reactive SQL clients.
-- Migrate direct Vert.x 4 callback usage to Vert.x 5 Future-based APIs where present.
+### 4. Persistence and asynchronous execution
+- Validate JDBC driver compatibility, transaction boundaries, schema migrations, SQL locking/lease queries and Testcontainers.
+- Test concurrent delivery claims and tenant isolation.
+- Search for direct Vert.x APIs and migrate incompatible Vert.x 4 usage to supported Vert.x 5 APIs.
 - Keep blocking provider calls off event-loop threads; use bounded worker execution or supported virtual-thread execution where appropriate.
 
-### 6. Observability
-- Review Quarkus 4 OpenTelemetry defaults: OTLP protocol/port, trace sampling and metric naming.
-- Avoid enabling duplicate Micrometer and OpenTelemetry metric pipelines.
-- Preserve tenant-safe, low-cardinality labels; never put recipient IDs, tokens, payloads or arbitrary tenant identifiers into metric labels.
+### 5. Observability
+- Verify Quarkus 4 OpenTelemetry defaults, OTLP protocol/port, trace sampling and metric naming.
+- Avoid duplicate Micrometer and OpenTelemetry metric pipelines.
+- Use low-cardinality metric labels; never put recipient IDs, device tokens, payloads or arbitrary tenant identifiers into metric labels.
 
 ## Validation gates
 
-Run from the supported Numou Maven workspace using Java 21:
-- Maven effective POM inspection confirms Quarkus 4 BOM/plugin alignment.
-- Full reactor compile and unit tests.
+Run from a workspace containing sibling numu and numou-notification checkouts, or resolve the published parent from GitHub Packages:
+- Maven effective POM confirms numou-parent, Quarkus BOM 4.0.2 and Java release 21.
+- Full Notification Maven reactor compile and unit tests.
 - Quarkus REST adapter startup and endpoint tests.
-- PostgreSQL/Testcontainers integration tests and migration scripts if present.
+- PostgreSQL integration tests and migration scripts.
 - Security and tenant-isolation tests.
-- Provider contract tests using fakes; no live credentials in CI.
+- Provider contract tests with deterministic fakes; no live credentials in CI.
 - Dependency convergence and vulnerability scan.
 - Native build only if native support is part of the published contract.
 
-Record exact commands, Java version, Quarkus version, commit SHA and results. Do not mark migration complete while the shared parent remains on Quarkus 3 or while any migration gate is unverified.
+Record exact commands, Java version, resolved Quarkus version, commit SHA and results. Parent/BOM alignment is a prerequisite, not proof that source and runtime migration are complete.
