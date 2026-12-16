@@ -12,22 +12,25 @@ The persistent inbox is the canonical user-visible record. Push, email, SMS, Wha
 
 | Module | Responsibility |
 |---|---|
-| `notification-domain` | Domain model and invariants; framework-independent |
-| `notification-application` | Use cases, orchestration, and ports |
-| `notification-persistence-jdbc` | JDBC persistence and PostgreSQL integration |
-| `notification-provider-http` | Optional HTTP-based provider implementations |
-| `notification-adapter-quarkus` | Quarkus REST, CDI, security and validation boundary |
-| `notification-adapter-quarkus-jdbc` | Quarkus/JDBC composition |
-| `notification-adapter-numou-security` | Integration with host Numou security contracts |
-| `notification-adapter-social-graph` | Optional social-graph recipient resolution |
+| notification-domain | Domain model and invariants; framework-independent |
+| notification-application | Use cases, orchestration, and ports |
+| notification-persistence-jdbc | JDBC persistence and PostgreSQL integration |
+| notification-provider-http | Optional HTTP-based provider implementations |
+| notification-adapter-quarkus | Quarkus REST, CDI, security and validation boundary |
+| notification-adapter-quarkus-jdbc | Quarkus/JDBC composition |
+| notification-adapter-numou-security | Integration with host Numou security contracts |
+| notification-adapter-social-graph | Optional social-graph recipient resolution |
 
 Provider adapters must remain optional. Do not add vendor SDKs to domain or application modules.
 
 ## Platform baseline
 
-- Target: Quarkus 4.x, Java 21 minimum.
-- The shared Numou `numou-framework` parent owns the Quarkus BOM/plugin versions and compiler baseline. Upgrade that parent in coordination with the platform repository; do not independently version Quarkus extensions here.
-- Quarkus 4 migration must explicitly audit Jackson 3, Hibernate ORM 8 / Jakarta Persistence 4, CDI 5, Jakarta REST 4, Vert.x 5, and OpenTelemetry/Micrometer defaults.
+- Target: Quarkus 4.0.2, Java 21 minimum, aligned with Numou Core.
+- The canonical shared build parent is tech.kayys.numou:numou-parent:0.1.0-SNAPSHOT, maintained at [numu/core/parent/pom.xml](https://github.com/andalus-ai/numu/blob/main/core/parent/pom.xml).
+- Numou Core's core/pom.xml is the numou-framework aggregator, not the shared build parent. It also declares Quarkus 4.0.2 and Java 21.
+- The Notification root POM inherits numou-parent directly and uses ../numu/core/parent/pom.xml as a local sibling-checkout path. When that checkout is absent, Maven must resolve the parent from the configured artifact repository.
+- Do not independently pin Quarkus extensions or create another platform BOM in this capability.
+- Audit Jackson 3, Jakarta/CDI, Vert.x 5, JDBC and observability compatibility before claiming the migration complete.
 
 ## Architecture and engineering guidance
 
@@ -46,4 +49,4 @@ Provider adapters must remain optional. Do not add vendor SDKs to domain or appl
 
 ## Build
 
-Build from the repository's supported Numou Maven workspace so the shared `numou-framework` parent is available. Use Java 21 or newer. The capability repository alone currently references that parent through a sibling-workspace relative path; a standalone build from this repository root is not self-contained.
+Use Java 21 or newer. For a local multi-repository workspace, check out numu beside numou-notification; the root POM's relative parent path then resolves to ../numu/core/parent/pom.xml. For an isolated checkout, ensure tech.kayys.numou:numou-parent:0.1.0-SNAPSHOT has been published to and is resolvable from the configured Maven repository (GitHub Packages).
