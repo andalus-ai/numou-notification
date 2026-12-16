@@ -15,10 +15,10 @@
 - [x] Specify inbox idempotency scope and the current notification read lifecycle.
 - [x] Specify delivery-job states, lease invariants, and provider outcome classification.
 - [x] Document trust boundaries for authenticated tenant/recipient scope and secret-bearing device tokens.
-- [ ] Add concurrency-backed persistence tests for notification idempotency and delivery-job claims.
-- [ ] Add explicit domain tests for every delivery-job transition and invalid transition.
+- [x] Add PostgreSQL concurrency tests for notification idempotency and distinct worker claims (execution still pending).
+- [x] Expand domain tests for retry, active/expired lease, delivered, dead and suppressed transitions (execution still pending).
 - [ ] Review whether recipient/channel value objects are needed after the channel and preference policy is finalized.
-- [ ] Keep domain/application framework independent; enforce with architecture tests.
+- [x] Add Maven Enforcer dependency-boundary checks to domain and application modules; run validation in CI (execution still pending).
 
 ## N3 — Durable delivery
 - Transactional outbox integration with Numou Reliability.
