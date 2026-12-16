@@ -11,10 +11,14 @@
 - [ ] Run the full Notification reactor on Java 21 and confirm Quarkus 4.0.2 startup.
 
 ## N2 — Domain and application contracts
-- Define notification, recipient, inbox item, channel delivery, attempt, preference, template and schedule aggregates/entities.
-- Define command/query APIs and provider/persistence ports.
-- Formalize lifecycle transitions, idempotency scope and error taxonomy.
-- Keep domain/application framework independent.
+- [x] Inventory the existing notification, delivery-job, push-device, use-case, and port contracts before adding new models.
+- [x] Specify inbox idempotency scope and the current notification read lifecycle.
+- [x] Specify delivery-job states, lease invariants, and provider outcome classification.
+- [x] Document trust boundaries for authenticated tenant/recipient scope and secret-bearing device tokens.
+- [ ] Add concurrency-backed persistence tests for notification idempotency and delivery-job claims.
+- [ ] Add explicit domain tests for every delivery-job transition and invalid transition.
+- [ ] Review whether recipient/channel value objects are needed after the channel and preference policy is finalized.
+- [ ] Keep domain/application framework independent; enforce with architecture tests.
 
 ## N3 — Durable delivery
 - Transactional outbox integration with Numou Reliability.
