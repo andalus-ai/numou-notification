@@ -33,33 +33,36 @@
 See [N3 Reliability Integration Decision](RELIABILITY-INTEGRATION.md) for verified contracts, the transaction blocker, and acceptance gates.
 
 ## N4 — Security and tenancy
-- Verified tenant and principal propagation.
-- Tenant-scoped persistence and recipient authorization.
-- Encrypted device tokens and provider credentials via host-managed key contracts.
-- Credential rotation, redaction and administrative audit.
+- [x] Verified tenant and principal propagation contract and Numou Security bridge.
+- [x] Tenant-scoped persistence and recipient authorization paths.
+- [x] AES-GCM push-token protection with owner-bound AAD and versioned key IDs.
+- [x] Document safe KMS-backed key-rotation sequence and retirement gates.
+- [ ] Implement bounded ciphertext key-rotation worker (legacy plaintext migrator is not a substitute).
+- [ ] Verify tenant isolation and encrypted-token access through PostgreSQL integration tests.
+- [ ] Complete provider-credential rotation, redaction and administrative audit.
 
 ## N5 — Persistent inbox
-- Inbox listing, pagination, unread count and filters.
-- Read/unread, archive, dismiss, save and action semantics.
-- Grouping and retention/expiry policy.
-- Realtime invalidation without replacing durable inbox state.
+- [ ] Inbox listing, pagination, unread count and filters.
+- [ ] Read/unread, archive, dismiss, save and action semantics.
+- [ ] Grouping and retention/expiry policy.
+- [ ] Realtime invalidation without replacing durable inbox state.
 
 ## N6 — Provider SPI and channel adapters
-- Provider-neutral request/result contracts and capability discovery.
-- Optional FCM/APNs, email, SMS/WhatsApp and realtime adapters.
-- Provider health, rate limits, idempotency and circuit breaking.
-- Contract tests with deterministic fakes.
+- [ ] Provider-neutral request/result contracts and capability discovery.
+- [ ] Optional FCM/APNs, email, SMS/WhatsApp and realtime adapters.
+- [ ] Provider health, rate limits, idempotency and circuit breaking.
+- [ ] Contract tests with deterministic fakes.
 
 ## N7 — Preferences and templates
-- User/tenant/category/channel preferences and subscriptions.
-- Locale fallback, template versioning, preview and variable validation.
-- Quiet hours, timezone-aware scheduling and digest.
+- [ ] User/tenant/category/channel preferences and subscriptions.
+- [ ] Locale fallback, template versioning, preview and variable validation.
+- [ ] Quiet hours, timezone-aware scheduling and digest.
 
 ## N8 — Scale and operations
-- Bounded fan-out, batching and backpressure.
-- Priority queues and fallback policies.
-- Metrics, tracing, health checks and delivery analytics.
-- Load, failure-injection and recovery tests.
+- [ ] Bounded fan-out, batching and backpressure.
+- [ ] Priority queues and fallback policies.
+- [ ] Metrics, tracing, health checks and delivery analytics.
+- [ ] Load, failure-injection and recovery tests.
 
 ## N9 — Developer experience and release
 - Versioned REST/event contracts and SDK examples.
