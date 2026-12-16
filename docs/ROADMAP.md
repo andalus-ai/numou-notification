@@ -20,13 +20,17 @@
 - [ ] Review whether recipient/channel value objects are needed after the channel and preference policy is finalized.
 - [x] Add Maven Enforcer dependency-boundary checks to domain and application modules; run validation in CI (execution still pending).
 
-## N3 — Durable delivery
-- [ ] Transactional outbox integration with Numou Reliability (blocked on Numou Core JDBC append bridge PR #2185).
-- [ ] Atomically persist inbox state and a durable fan-out trigger.
-- [ ] Recover fan-out after process termination; keep provider delivery jobs as the per-device work queue.
-- [ ] Retry classification, bounded backoff, jitter, expiry and cancellation.
-- [ ] Dead-letter inspection and audited replay.
-- [ ] PostgreSQL failure-injection, concurrency and idempotency tests.
+## N3 — Durable delivery and Reliability integration
+- [x] Audit the canonical Numou Reliability API/SPI/adapter and the existing Notification delivery queue.
+- [x] Record the JDBC-versus-reactive transaction mismatch and prohibit unsafe dual-write integration.
+- [ ] Agree and implement a transaction-compatible Reliability outbox append path.
+- [ ] Persist inbox intent, durable fan-out trigger, and required business outbox event atomically.
+- [ ] Make fan-out recoverable independently of the originating HTTP request.
+- [ ] Define versioned, minimal `notification.created` event payload and consumer idempotency.
+- [ ] Add PostgreSQL crash/restart, concurrent idempotency, lease recovery, and failure-injection tests.
+- [ ] Add dead-letter inspection and audited, idempotent replay for local delivery jobs.
+
+See [N3 Reliability Integration Decision](RELIABILITY-INTEGRATION.md) for verified contracts, the transaction blocker, and acceptance gates.
 
 ## N4 — Security and tenancy
 - [x] Verified tenant and principal propagation contract and Numou Security bridge.
@@ -61,7 +65,7 @@
 - [ ] Load, failure-injection and recovery tests.
 
 ## N9 — Developer experience and release
-- [ ] Versioned REST/event contracts and SDK examples.
-- [ ] Integration guide for Numou capabilities and standalone deployments.
-- [ ] Migration/operations runbooks.
-- [ ] CI release, dependency and compatibility checks.
+- Versioned REST/event contracts and SDK examples.
+- Integration guide for Numou capabilities and standalone deployments.
+- Migration/operations runbooks.
+- CI release, dependency and compatibility checks.
