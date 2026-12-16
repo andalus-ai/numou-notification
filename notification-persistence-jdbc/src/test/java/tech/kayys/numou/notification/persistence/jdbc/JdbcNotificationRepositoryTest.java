@@ -9,11 +9,15 @@ import org.postgresql.ds.PGSimpleDataSource;
 import tech.kayys.numou.notification.domain.Notification;
 
 import javax.sql.DataSource;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.List;
+import java.util.ArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -47,6 +51,36 @@ class JdbcNotificationRepositoryTest {
 
         assertEquals(first.id(), stored.id());
         assertEquals(first.id(), duplicate.id());
+        assertEquals(1, repository.findInbox(tenant, recipient, 100, null).size());
+    }
+
+    @Test
+    void concurrentRetriesWithSameIdempotencyKeyReturnOneCanonicalRecord() throws Exception {
+        UUID tenant = UUID.randomUUID();
+        UUID recipient = UUID.randomUUID();
+        String key = "concurrent-invoice-overdue";
+        int callers = 12;
+        CountDownLatch ready = new CountDownLatch(callers);
+        CountDownLatch start = new CountDownLatch(1);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(callers)) {
+            List<Future<Notification>> results = new ArrayList<>();
+            for (int i = 0; i < callers; i++) {
+                results.add(executor.submit(() -> {
+                    ready.countDown();
+                    start.await();
+                    return repository.createIfAbsent(notification(tenant, recipient, key, "Invoice overdue"));
+                }));
+            }
+
+            ready.await();
+            start.countDown();
+            UUID canonicalId = results.getFirst().get().id();
+            for (Future<Notification> result : results) {
+                assertEquals(canonicalId, result.get().id());
+            }
+        }
+
         assertEquals(1, repository.findInbox(tenant, recipient, 100, null).size());
     }
 
