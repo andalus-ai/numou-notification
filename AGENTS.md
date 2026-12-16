@@ -17,12 +17,14 @@ Build a reusable, provider-neutral notification capability for Numou products an
 - Make optional capabilities explicit; do not make Kafka, a specific push vendor, or a specific messaging provider mandatory.
 
 ## Quarkus 4 and Java baseline
-- Target Quarkus 4.x and Java 21 minimum. Prefer the Quarkus 4.0.x patch selected by the shared Numou framework BOM; do not independently pin Quarkus extensions in leaf modules.
-- Quarkus platform version and compiler baseline are owned by the shared `numou-framework` parent. Coordinate parent/BOM changes with the platform repository rather than shadowing its properties in this capability.
-- Audit Quarkus 4 breaking changes before changing APIs: Jackson 3, Hibernate ORM 8 / Jakarta Persistence 4, CDI 5, Jakarta REST 4, Vert.x 5, and observability defaults.
-- Keep provider-only Jackson dependencies isolated. Do not expose Jackson implementation types in domain/application APIs.
-- Do not mix `javax.*` and `jakarta.*` APIs. Use the Jakarta namespace for supported EE APIs.
-- Run the complete Maven reactor and integration tests on Java 21 after the parent platform is upgraded.
+- Target the Numou Core platform baseline: Quarkus 4.0.2 and Java 21 minimum.
+- The canonical shared build parent is tech.kayys.numou:numou-parent:0.1.0-SNAPSHOT, maintained in andalus-ai/numu at core/parent/pom.xml.
+- core/pom.xml in andalus-ai/numu is the numou-framework reactor aggregator; it is not the shared build parent to inherit from in extracted capability repositories.
+- Inherit the shared numou-parent directly. Do not independently import another Quarkus BOM, pin Quarkus extensions, or shadow platform/compiler properties in leaf modules.
+- Audit Quarkus 4 compatibility before changing APIs: Jackson 3, Hibernate ORM 8 / Jakarta Persistence 4 if ORM is used, CDI 5, Jakarta REST 4, Vert.x 5, and observability defaults.
+- Keep provider-only serialization dependencies isolated. Do not expose Jackson implementation types in domain/application APIs.
+- Do not mix javax.* and jakarta.* APIs. Use the Jakarta namespace for supported EE APIs.
+- Run the complete Maven reactor and integration tests on Java 21; do not claim migration complete based on POM alignment alone.
 
 ## Delivery and reliability invariants
 - Persist notification intent before attempting external delivery.
@@ -43,7 +45,7 @@ Build a reusable, provider-neutral notification capability for Numou products an
 - Make read, unread, archive, dismiss, expiry, and action semantics explicit.
 
 ## Tests and quality gates
-- Add domain tests for lifecycle and policy invariants.
+- Add domain tests for lifecycle and state transitions.
 - Add application tests for idempotency, retry classification, scheduling, and partial channel failures.
 - Add PostgreSQL integration tests for tenant isolation, migrations, leases, outbox and concurrent claims.
 - Add adapter tests for authentication, authorization, validation and serialization.
@@ -53,4 +55,4 @@ Build a reusable, provider-neutral notification capability for Numou products an
 - Keep CI reproducible and use one cohesive PR per milestone.
 
 ## Documentation
-Update README and the relevant capability document whenever module boundaries, public contracts, configuration, migrations, or operational behavior change. Keep README as an entry point; place detailed guidance under `docs/`.
+Update README and the relevant capability document whenever module boundaries, public contracts, configuration, migrations, or operational behavior change. Keep README as an entry point; place detailed guidance under docs/.
