@@ -20,12 +20,17 @@
 - [ ] Review whether recipient/channel value objects are needed after the channel and preference policy is finalized.
 - [x] Add Maven Enforcer dependency-boundary checks to domain and application modules; run validation in CI (execution still pending).
 
-## N3 — Durable delivery
-- Transactional outbox integration with Numou Reliability.
-- Worker claim/lease and crash recovery.
-- Retry classification, bounded backoff, jitter, expiry and cancellation.
-- Dead-letter handling and audited replay.
-- PostgreSQL concurrency and idempotency tests.
+## N3 — Durable delivery and Reliability integration
+- [x] Audit the canonical Numou Reliability API/SPI/adapter and the existing Notification delivery queue.
+- [x] Record the JDBC-versus-reactive transaction mismatch and prohibit unsafe dual-write integration.
+- [ ] Agree and implement a transaction-compatible Reliability outbox append path.
+- [ ] Persist inbox intent, durable fan-out trigger, and required business outbox event atomically.
+- [ ] Make fan-out recoverable independently of the originating HTTP request.
+- [ ] Define versioned, minimal `notification.created` event payload and consumer idempotency.
+- [ ] Add PostgreSQL crash/restart, concurrent idempotency, lease recovery, and failure-injection tests.
+- [ ] Add dead-letter inspection and audited, idempotent replay for local delivery jobs.
+
+See [N3 Reliability Integration Decision](RELIABILITY-INTEGRATION.md) for verified contracts, the transaction blocker, and acceptance gates.
 
 ## N4 — Security and tenancy
 - Verified tenant and principal propagation.
