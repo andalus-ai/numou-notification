@@ -5,7 +5,7 @@ Build a reusable, provider-neutral notification capability for Numou products an
 
 ## Architecture rules
 - Preserve the dependency direction: domain -> application -> ports/SPI; adapters depend inward.
-- Keep domain and application modules free of Quarkus, Jakarta, provider SDK, database, and transport dependencies.
+- Keep domain and application modules free of Quarkus, Jakarta, provider SDK, database, and transport dependencies. Their Maven Enforcer `bannedDependencies` rules are executable architecture guards; extend those rules whenever a new adapter/framework dependency family is introduced.
 - Keep provider-specific behavior behind provider SPIs. Provider modules are optional and independently selectable.
 - Reuse Numou Foundation, Identity, Tenant, Event, Reliability, and Security contracts. Do not create competing identifiers, tenant context, event buses, or shared primitives.
 - Do not introduce business-domain dependencies for CRM, Commerce, Finance, Workforce, Logistics, Social, Support, or other consumers.
@@ -47,7 +47,7 @@ Build a reusable, provider-neutral notification capability for Numou products an
 ## Tests and quality gates
 - Add domain tests for lifecycle and state transitions.
 - Add application tests for idempotency, retry classification, scheduling, and partial channel failures.
-- Add PostgreSQL integration tests for tenant isolation, migrations, leases, outbox and concurrent claims.
+- Add PostgreSQL integration tests for tenant isolation, migrations, leases, outbox, concurrent idempotent creation and concurrent claims. Testcontainers may skip these tests when Docker is unavailable; CI must provide a Docker-capable runner for the persistence integration-test job.
 - Add adapter tests for authentication, authorization, validation and serialization.
 - Add provider contract tests with deterministic fakes; never require live vendor credentials in CI.
 - Test Quarkus 4 startup and REST endpoints on Java 21; add native-image tests only where the module promises native support.
