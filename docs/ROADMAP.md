@@ -3,10 +3,12 @@
 ## N1 — Architecture and platform alignment
 - [x] Document capability ownership and dependency boundaries.
 - [x] Add repository engineering rules.
-- [x] Record Quarkus 4 migration requirements and parent-BOM dependency.
-- [ ] Confirm the shared framework parent and its Quarkus 4 patch.
+- [x] Verify the canonical numou-parent and Quarkus 4.0.2 / Java 21 baseline in Numou Core.
+- [x] Correct Notification root POM inheritance to the shared numou-parent.
+- [x] Document the local sibling-checkout and published-parent resolution models.
+- [ ] Verify GitHub Packages publication/resolution of numou-parent:0.1.0-SNAPSHOT.
 - [ ] Audit all source imports, provider dependencies, tests and CI.
-- [ ] Complete the Quarkus 4 migration after platform parent alignment.
+- [ ] Run the full Notification reactor on Java 21 and confirm Quarkus 4.0.2 startup.
 
 ## N2 — Domain and application contracts
 - Define notification, recipient, inbox item, channel delivery, attempt, preference, template and schedule aggregates/entities.
