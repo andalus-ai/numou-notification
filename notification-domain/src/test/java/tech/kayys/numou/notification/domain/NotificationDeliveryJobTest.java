@@ -25,6 +25,8 @@ class NotificationDeliveryJobTest {
         assertEquals(NotificationDeliveryJob.Status.DELIVERED, delivered.status());
         assertNotNull(delivered.deliveredAt());
         assertNull(delivered.leaseToken());
+        assertThrows(IllegalStateException.class,
+                () -> delivered.claim(UUID.randomUUID(), NOW.plusSeconds(60), NOW.plusSeconds(40)));
     }
 
     @Test
@@ -39,6 +41,43 @@ class NotificationDeliveryJobTest {
                 () -> reclaimed.retry(first.leaseToken(), NOW.plusSeconds(40), "timeout"));
         assertEquals(NotificationDeliveryJob.Status.RETRY_WAIT,
                 reclaimed.retry(replacementToken, NOW.plusSeconds(40), "timeout").status());
+    }
+
+    @Test
+    void activeLeaseCannotBeClaimedByAnotherWorker() {
+        NotificationDeliveryJob claimed = pending().claim(
+                UUID.randomUUID(), NOW.plusSeconds(30), NOW);
+        assertThrows(IllegalStateException.class,
+                () -> claimed.claim(UUID.randomUUID(), NOW.plusSeconds(60), NOW.plusSeconds(10)));
+    }
+
+    @Test
+    void retryWaitCanBeClaimedAgainOnlyWhenDue() {
+        UUID firstToken = UUID.randomUUID();
+        NotificationDeliveryJob retryWait = pending()
+                .claim(firstToken, NOW.plusSeconds(10), NOW)
+                .retry(firstToken, NOW.plusSeconds(60), "provider_timeout");
+
+        assertThrows(IllegalStateException.class,
+                () -> retryWait.claim(UUID.randomUUID(), NOW.plusSeconds(90), NOW.plusSeconds(59)));
+        NotificationDeliveryJob reclaimed = retryWait.claim(
+                UUID.randomUUID(), NOW.plusSeconds(90), NOW.plusSeconds(60));
+        assertEquals(NotificationDeliveryJob.Status.IN_FLIGHT, reclaimed.status());
+        assertEquals(2, reclaimed.attemptCount());
+    }
+
+    @Test
+    void suppressionIsTerminalAndRequiresOwnedLease() {
+        NotificationDeliveryJob claimed = pending().claim(
+                UUID.randomUUID(), NOW.plusSeconds(30), NOW);
+        NotificationDeliveryJob suppressed = claimed.suppressed(claimed.leaseToken(), "policy_muted");
+
+        assertEquals(NotificationDeliveryJob.Status.SUPPRESSED, suppressed.status());
+        assertNull(suppressed.leaseToken());
+        assertThrows(IllegalStateException.class,
+                () -> suppressed.claim(UUID.randomUUID(), NOW.plusSeconds(60), NOW.plusSeconds(40)));
+        assertThrows(IllegalStateException.class,
+                () -> claimed.suppressed(UUID.randomUUID(), "policy_muted"));
     }
 
     @Test
