@@ -1,0 +1,57 @@
+# Numou Notification Roadmap
+
+## N1 — Architecture and platform alignment
+- [x] Document capability ownership and dependency boundaries.
+- [x] Add repository engineering rules.
+- [x] Record Quarkus 4 migration requirements and parent-BOM dependency.
+- [ ] Confirm the shared framework parent and its Quarkus 4 patch.
+- [ ] Audit all source imports, provider dependencies, tests and CI.
+- [ ] Complete the Quarkus 4 migration after platform parent alignment.
+
+## N2 — Domain and application contracts
+- Define notification, recipient, inbox item, channel delivery, attempt, preference, template and schedule aggregates/entities.
+- Define command/query APIs and provider/persistence ports.
+- Formalize lifecycle transitions, idempotency scope and error taxonomy.
+- Keep domain/application framework independent.
+
+## N3 — Durable delivery
+- Transactional outbox integration with Numou Reliability.
+- Worker claim/lease and crash recovery.
+- Retry classification, bounded backoff, jitter, expiry and cancellation.
+- Dead-letter handling and audited replay.
+- PostgreSQL concurrency and idempotency tests.
+
+## N4 — Security and tenancy
+- Verified tenant and principal propagation.
+- Tenant-scoped persistence and recipient authorization.
+- Encrypted device tokens and provider credentials via host-managed key contracts.
+- Credential rotation, redaction and administrative audit.
+
+## N5 — Persistent inbox
+- Inbox listing, pagination, unread count and filters.
+- Read/unread, archive, dismiss, save and action semantics.
+- Grouping and retention/expiry policy.
+- Realtime invalidation without replacing durable inbox state.
+
+## N6 — Provider SPI and channel adapters
+- Provider-neutral request/result contracts and capability discovery.
+- Optional FCM/APNs, email, SMS/WhatsApp and realtime adapters.
+- Provider health, rate limits, idempotency and circuit breaking.
+- Contract tests with deterministic fakes.
+
+## N7 — Preferences and templates
+- User/tenant/category/channel preferences and subscriptions.
+- Locale fallback, template versioning, preview and variable validation.
+- Quiet hours, timezone-aware scheduling and digest.
+
+## N8 — Scale and operations
+- Bounded fan-out, batching and backpressure.
+- Priority queues and fallback policies.
+- Metrics, tracing, health checks and delivery analytics.
+- Load, failure-injection and recovery tests.
+
+## N9 — Developer experience and release
+- Versioned REST/event contracts and SDK examples.
+- Integration guide for Numou capabilities and standalone deployments.
+- Migration/operations runbooks.
+- CI release, dependency and compatibility checks.
