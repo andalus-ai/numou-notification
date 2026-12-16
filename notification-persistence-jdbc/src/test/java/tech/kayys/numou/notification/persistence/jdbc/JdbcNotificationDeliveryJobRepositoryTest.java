@@ -17,8 +17,13 @@ import javax.sql.DataSource;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -73,6 +78,38 @@ class JdbcNotificationDeliveryJobRepositoryTest {
         NotificationDeliveryJob delivered = repository.markDelivered(
                 fixture.tenant(), queued.id(), lease, now.plusSeconds(1)).orElseThrow();
         assertEquals(NotificationDeliveryJob.Status.DELIVERED, delivered.status());
+    }
+
+    @Test
+    void concurrentWorkersClaimDistinctJobsWithoutDoubleClaiming() throws Exception {
+        Fixture fixture = fixture();
+        NotificationDeliveryJob first = repository.enqueue(job(fixture, "parallel-claim-1"));
+        NotificationDeliveryJob second = repository.enqueue(job(fixture, "parallel-claim-2"));
+        int workers = 2;
+        CountDownLatch ready = new CountDownLatch(workers);
+        CountDownLatch start = new CountDownLatch(1);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(workers)) {
+            List<Future<List<NotificationDeliveryJob>>> results = new ArrayList<>();
+            for (int i = 0; i < workers; i++) {
+                UUID lease = UUID.randomUUID();
+                results.add(executor.submit(() -> {
+                    ready.countDown();
+                    start.await();
+                    return repository.claimDue(now, now.plusSeconds(30), 1, lease);
+                }));
+            }
+
+            ready.await();
+            start.countDown();
+            List<NotificationDeliveryJob> firstClaims = results.get(0).get();
+            List<NotificationDeliveryJob> secondClaims = results.get(1).get();
+            assertEquals(1, firstClaims.size());
+            assertEquals(1, secondClaims.size());
+            assertNotEquals(firstClaims.getFirst().id(), secondClaims.getFirst().id());
+            assertTrue(List.of(first.id(), second.id()).contains(firstClaims.getFirst().id()));
+            assertTrue(List.of(first.id(), second.id()).contains(secondClaims.getFirst().id()));
+        }
     }
 
     @Test
