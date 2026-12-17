@@ -1,0 +1,80 @@
+name: Notification N3 reliability integration
+
+on:
+  pull_request:
+    paths:
+      - "AGENTS.md"
+      - "docs/**"
+      - "notification-domain/**"
+      - "notification-application/**"
+      - "notification-persistence-jdbc/**"
+      - "notification-adapter-quarkus/**"
+      - "notification-adapter-quarkus-jdbc/**"
+      - "pom.xml"
+      - ".github/workflows/n3-reliability-integration.yml"
+  push:
+    branches: [main]
+    paths:
+      - "AGENTS.md"
+      - "docs/**"
+      - "notification-domain/**"
+      - "notification-application/**"
+      - "notification-persistence-jdbc/**"
+      - "notification-adapter-quarkus/**"
+      - "notification-adapter-quarkus-jdbc/**"
+      - "pom.xml"
+      - ".github/workflows/n3-reliability-integration.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: notification-n3-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify Notification JDBC outbox transaction
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out Notification
+        uses: actions/checkout@v4
+        with:
+          path: numou-notification
+
+      - name: Check out Numou Core contracts and Reliability adapter
+        uses: actions/checkout@v4
+        with:
+          repository: andalus-ai/numu
+          path: numu
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: |
+            numu/core/pom.xml
+            numou-notification/pom.xml
+
+      - name: Install canonical event and Reliability contracts
+        run: mvn -B -ntp -f numu/core/pom.xml -pl reliability/reliability-spi -am -DskipTests install
+
+      - name: Verify Notification JDBC composition and Testcontainers repository suite
+        run: mvn -B -ntp -f numou-notification/pom.xml -pl notification-adapter-quarkus-jdbc -am verify
+
+      - name: Upload Notification test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: notification-n3-test-reports
+          path: |
+            numou-notification/notification-domain/target/surefire-reports/**
+            numou-notification/notification-application/target/surefire-reports/**
+            numou-notification/notification-persistence-jdbc/target/surefire-reports/**
+            numou-notification/notification-adapter-quarkus/target/surefire-reports/**
+            numou-notification/notification-adapter-quarkus-jdbc/target/surefire-reports/**
+          if-no-files-found: warn
+          retention-days: 7
