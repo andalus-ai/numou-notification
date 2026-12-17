@@ -128,7 +128,10 @@ class JdbcNotificationRepositoryTest {
         UUID tenant = UUID.randomUUID();
         UUID recipient = UUID.randomUUID();
         JdbcNotificationRepository failing = new JdbcNotificationRepository(
-                dataSource(), (connection, entries) -> { throw new java.sql.SQLException("simulated append failure"); });
+                dataSource(), (connection, entries) -> {
+                    outboxAppender.append(connection, entries);
+                    throw new java.sql.SQLException("simulated append failure");
+                });
 
         assertThrows(IllegalStateException.class,
                 () -> failing.createIfAbsent(notification(tenant, recipient, "rollback-event", "Rollback")));
