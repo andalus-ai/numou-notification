@@ -7,6 +7,10 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.postgresql.ds.PGSimpleDataSource;
 import tech.kayys.numou.notification.domain.Notification;
+import tech.kayys.numou.reliability.outbox.OutboxEntry;
+import tech.kayys.numou.reliability.spi.port.JdbcOutboxAppendPort;
+import java.sql.PreparedStatement;
+import java.sql.Timestamp;
 
 import javax.sql.DataSource;
 import java.nio.charset.StandardCharsets;
@@ -27,6 +31,7 @@ class JdbcNotificationRepositoryTest {
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
 
     private JdbcNotificationRepository repository;
+    private JdbcOutboxAppendPort outboxAppender;
     private final Instant now = Instant.parse("2026-10-28T02:00:00Z");
 
     @BeforeEach
@@ -36,7 +41,39 @@ class JdbcNotificationRepositoryTest {
         dataSource.setUser(POSTGRES.getUsername());
         dataSource.setPassword(POSTGRES.getPassword());
         executeMigration(dataSource);
-        repository = new JdbcNotificationRepository(dataSource);
+        try (var connection = dataSource.getConnection(); var statement = connection.createStatement()) {
+            statement.execute("""
+                    CREATE TABLE platform_outbox (
+                        entry_id UUID PRIMARY KEY,
+                        event_id UUID NOT NULL UNIQUE,
+                        tenant_id UUID NOT NULL,
+                        event_type VARCHAR(200) NOT NULL,
+                        payload TEXT NOT NULL,
+                        created_at TIMESTAMPTZ NOT NULL,
+                        available_at TIMESTAMPTZ NOT NULL
+                    )
+                    """);
+        }
+        outboxAppender = (connection, entries) -> {
+            try (PreparedStatement statement = connection.prepareStatement("""
+                    INSERT INTO platform_outbox
+                        (entry_id, event_id, tenant_id, event_type, payload, created_at, available_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (event_id) DO NOTHING
+                    """)) {
+                for (OutboxEntry entry : entries) {
+                    statement.setObject(1, entry.entryId());
+                    statement.setObject(2, entry.envelope().metadata().eventId().value());
+                    statement.setObject(3, entry.envelope().metadata().tenantId());
+                    statement.setString(4, entry.envelope().eventType());
+                    statement.setString(5, "test-payload");
+                    statement.setTimestamp(6, Timestamp.from(entry.createdAt()));
+                    statement.setTimestamp(7, Timestamp.from(entry.availableAt()));
+                    statement.executeUpdate();
+                }
+            }
+        };
+        repository = new JdbcNotificationRepository(dataSource, outboxAppender);
     }
 
     @Test
@@ -52,6 +89,7 @@ class JdbcNotificationRepositoryTest {
         assertEquals(first.id(), stored.id());
         assertEquals(first.id(), duplicate.id());
         assertEquals(1, repository.findInbox(tenant, recipient, 100, null).size());
+        assertEquals(1, countOutbox(stored.id()));
     }
 
     @Test
@@ -82,6 +120,20 @@ class JdbcNotificationRepositoryTest {
         }
 
         assertEquals(1, repository.findInbox(tenant, recipient, 100, null).size());
+        assertEquals(1, countOutbox(canonicalId));
+    }
+
+    @Test
+    void outboxAppendFailureRollsBackInboxInsert() {
+        UUID tenant = UUID.randomUUID();
+        UUID recipient = UUID.randomUUID();
+        JdbcNotificationRepository failing = new JdbcNotificationRepository(
+                dataSource(), (connection, entries) -> { throw new java.sql.SQLException("simulated append failure"); });
+
+        assertThrows(IllegalStateException.class,
+                () -> failing.createIfAbsent(notification(tenant, recipient, "rollback-event", "Rollback")));
+        assertTrue(repository.findInbox(tenant, recipient, 100, null).isEmpty());
+        assertEquals(0, countOutboxForTenant(tenant));
     }
 
     @Test
@@ -151,6 +203,34 @@ class JdbcNotificationRepositoryTest {
         assertEquals(firstRead.readAt(), secondRead.readAt());
     }
 
+    private long countOutbox(UUID eventId) {
+        try (var connection = dataSource().getConnection();
+             var statement = connection.prepareStatement("SELECT count(*) FROM platform_outbox WHERE event_id = ?")) {
+            statement.setObject(1, eventId);
+            try (var rows = statement.executeQuery()) { rows.next(); return rows.getLong(1); }
+        } catch (Exception e) {
+            throw new IllegalStateException("Unable to count test outbox rows", e);
+        }
+    }
+
+    private long countOutboxForTenant(UUID tenantId) {
+        try (var connection = dataSource().getConnection();
+             var statement = connection.prepareStatement("SELECT count(*) FROM platform_outbox WHERE tenant_id = ?")) {
+            statement.setObject(1, tenantId);
+            try (var rows = statement.executeQuery()) { rows.next(); return rows.getLong(1); }
+        } catch (Exception e) {
+            throw new IllegalStateException("Unable to count test outbox rows", e);
+        }
+    }
+
+    private DataSource dataSource() {
+        PGSimpleDataSource source = new PGSimpleDataSource();
+        source.setURL(POSTGRES.getJdbcUrl());
+        source.setUser(POSTGRES.getUsername());
+        source.setPassword(POSTGRES.getPassword());
+        return source;
+    }
+
     private Notification notification(UUID tenant, UUID recipient, String key, String title) {
         return Notification.create(tenant, recipient, "test.event", title,
                 "Test body", "test:source", key, now);
@@ -158,6 +238,7 @@ class JdbcNotificationRepositoryTest {
 
     private static void executeMigration(DataSource dataSource) throws Exception {
         try (var connection = dataSource.getConnection(); var statement = connection.createStatement()) {
+            statement.execute("DROP TABLE IF EXISTS platform_outbox CASCADE");
             statement.execute("DROP TABLE IF EXISTS notification_push_token_migration_audit CASCADE");
             statement.execute("DROP TABLE IF EXISTS notification_delivery_job CASCADE");
             statement.execute("DROP TABLE IF EXISTS notification_push_device CASCADE");
