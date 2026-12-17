@@ -101,6 +101,7 @@ class JdbcNotificationRepositoryTest {
         CountDownLatch ready = new CountDownLatch(callers);
         CountDownLatch start = new CountDownLatch(1);
 
+        UUID canonicalId;
         try (ExecutorService executor = Executors.newFixedThreadPool(callers)) {
             List<Future<Notification>> results = new ArrayList<>();
             for (int i = 0; i < callers; i++) {
@@ -113,7 +114,7 @@ class JdbcNotificationRepositoryTest {
 
             ready.await();
             start.countDown();
-            UUID canonicalId = results.getFirst().get().id();
+            canonicalId = results.getFirst().get().id();
             for (Future<Notification> result : results) {
                 assertEquals(canonicalId, result.get().id());
             }
