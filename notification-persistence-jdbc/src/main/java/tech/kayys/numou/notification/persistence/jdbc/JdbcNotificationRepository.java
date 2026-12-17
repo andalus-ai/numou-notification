@@ -101,4 +101,5 @@ public final class JdbcNotificationRepository implements NotificationRepository 
             }
         } catch (SQLException e) {
             throw persistenceFailure("create notification", e);
-        }}
+        }
+    }
