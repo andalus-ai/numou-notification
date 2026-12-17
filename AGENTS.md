@@ -31,7 +31,8 @@ Build a reusable, provider-neutral notification capability for Numou products an
 - Manual replay must preserve audit history and must not create duplicate logical notifications.
 - Cancellation and preference changes must define behavior for already queued and in-flight deliveries.
 - Keep Notification's provider-specific delivery jobs separate from Numou Reliability's business-event outbox. Reuse canonical `numou-reliability-api` / `numou-reliability-spi` contracts; never add a second platform outbox, serializer, broker relay, or Kafka dependency here.
-- Never claim an outbox write is transactional unless the inbox/job write and outbox append are proven to enlist in the same PostgreSQL transaction. The current Notification JDBC adapters and Reliability reactive Panache adapter are not implicitly transaction-compatible; follow `docs/RELIABILITY-INTEGRATION.md` before implementing this boundary.
+- Notification inbox creation must append its `notification.created` business event through Numou Reliability's `JdbcOutboxAppendPort` using the exact same JDBC connection and transaction. The host must provide the canonical `JdbcOutboxAppender` bean, register `NotificationCreatedEvent` in the canonical event registry, and apply the shared `platform_outbox` migration. Never add a local outbox writer or best-effort fallback.
+- The business-event outbox does not replace Notification's per-device delivery queue. A durable local fan-out request/worker is still required; do not claim crash-safe per-device fan-out until that recovery path is implemented and tested.
 - Use bounded backoff, attempt limits, delivery expiry, and dead-letter handling.
 - Workers use bounded leases and fencing tokens; manual replay preserves audit history.
 - Do not create a second outbox or event bus. Integrate with Numou Reliability on the same database transaction; do not append best-effort after commit.
