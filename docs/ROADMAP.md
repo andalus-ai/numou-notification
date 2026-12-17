@@ -23,14 +23,16 @@
 ## N3 — Durable delivery and Reliability integration
 - [x] Audit the canonical Numou Reliability API/SPI/adapter and the existing Notification delivery queue.
 - [x] Record the JDBC-versus-reactive transaction mismatch and prohibit unsafe dual-write integration.
-- [ ] Agree and implement a transaction-compatible Reliability outbox append path.
+- [x] Integrate the canonical Reliability JDBC append SPI in the same transaction as a newly inserted inbox row.
+- [x] Define the versioned, minimal `notification.created` event and stable event identity.
+- [x] Add PostgreSQL repository tests for idempotent event creation and rollback on append failure (execution pending).
+- [ ] Wire the host's canonical appender bean and event registry; verify relay round-trip.
 - [ ] Persist inbox intent, durable fan-out trigger, and required business outbox event atomically.
-- [ ] Make fan-out recoverable independently of the originating HTTP request.
-- [ ] Define versioned, minimal `notification.created` event payload and consumer idempotency.
-- [ ] Add PostgreSQL crash/restart, concurrent idempotency, lease recovery, and failure-injection tests.
+- [ ] Make per-device fan-out recoverable independently of the originating HTTP request.
+- [ ] Add PostgreSQL process crash/restart, multi-worker lease recovery, and failure-injection tests.
 - [ ] Add dead-letter inspection and audited, idempotent replay for local delivery jobs.
 
-See [N3 Reliability Integration Decision](RELIABILITY-INTEGRATION.md) for verified contracts, the transaction blocker, and acceptance gates.
+See [N3 Reliability Integration](RELIABILITY-INTEGRATION.md) for the transaction implementation, host wiring requirements, and remaining acceptance gates.
 
 ## N4 — Security and tenancy
 - [x] Verified tenant and principal propagation contract and Numou Security bridge.

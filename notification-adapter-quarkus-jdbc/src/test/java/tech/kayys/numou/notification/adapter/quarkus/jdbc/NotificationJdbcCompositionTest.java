@@ -3,6 +3,8 @@ package tech.kayys.numou.notification.adapter.quarkus.jdbc;
 import org.junit.jupiter.api.Test;
 import tech.kayys.numou.notification.application.port.PushDeviceRepository;
 import tech.kayys.numou.notification.application.port.PushTokenProtector;
+import tech.kayys.numou.notification.application.port.NotificationRepository;
+import tech.kayys.numou.reliability.spi.port.JdbcOutboxAppendPort;
 import tech.kayys.numou.notification.persistence.jdbc.PushTokenKeyProvider;
 
 import javax.crypto.SecretKey;
@@ -55,6 +57,24 @@ class NotificationJdbcCompositionTest {
 
         PushDeviceRepository repository = composition.pushDeviceRepository(dataSource, protector);
         assertNotNull(repository);
+    }
+
+    @Test
+    void composesNotificationRepositoryWithRequiredCanonicalOutboxPort() {
+        PGSimpleDataSource dataSource = new PGSimpleDataSource();
+        JdbcOutboxAppendPort outbox = (connection, entries) -> { };
+
+        NotificationRepository repository = composition.notificationRepository(dataSource, outbox);
+
+        assertNotNull(repository);
+    }
+
+    @Test
+    void rejectsMissingOutboxPortInsteadOfSilentlyDisablingReliability() {
+        PGSimpleDataSource dataSource = new PGSimpleDataSource();
+
+        assertThrows(NullPointerException.class,
+                () -> composition.notificationRepository(dataSource, null));
     }
 
     @Test

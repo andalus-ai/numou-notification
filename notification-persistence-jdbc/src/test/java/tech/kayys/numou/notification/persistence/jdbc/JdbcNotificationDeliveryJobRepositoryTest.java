@@ -45,7 +45,7 @@ class JdbcNotificationDeliveryJobRepositoryTest {
         dataSource.setPassword(POSTGRES.getPassword());
         executeMigrations(dataSource);
         repository = new JdbcNotificationDeliveryJobRepository(dataSource);
-        notifications = new JdbcNotificationRepository(dataSource);
+        notifications = new JdbcNotificationRepository(dataSource, (connection, entries) -> { });
         devices = new JdbcPushDeviceRepository(dataSource, protector());
     }
 

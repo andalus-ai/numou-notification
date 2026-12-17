@@ -23,6 +23,21 @@
       <version>${project.version}</version>
     </dependency>
     <dependency>
+      <groupId>tech.kayys.numou</groupId>
+      <artifactId>numou-event-domain</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>tech.kayys.numou</groupId>
+      <artifactId>numou-reliability-api</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>tech.kayys.numou</groupId>
+      <artifactId>numou-reliability-spi</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
       <groupId>org.postgresql</groupId>
       <artifactId>postgresql</artifactId>
       <version>42.7.7</version>
