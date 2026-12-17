@@ -59,11 +59,13 @@ jobs:
             numu/core/pom.xml
             numou-notification/pom.xml
 
+      # Maven Central occasionally responds with HTTP 429. Retry artifact
+      # resolution more times; this does not hide compilation or test failures.
       - name: Install canonical event and Reliability contracts
-        run: mvn -B -ntp -f numu/core/pom.xml -pl reliability/reliability-spi -am -DskipTests install
+        run: mvn -B -ntp -Dmaven.wagon.http.retryHandler.count=8 -f numu/core/pom.xml -pl reliability/reliability-spi -am -DskipTests install
 
       - name: Verify Notification JDBC composition and Testcontainers repository suite
-        run: mvn -B -ntp -f numou-notification/pom.xml -pl notification-adapter-quarkus-jdbc -am verify
+        run: mvn -B -ntp -Dmaven.wagon.http.retryHandler.count=8 -f numou-notification/pom.xml -pl notification-adapter-quarkus-jdbc -am verify
 
       - name: Upload Notification test reports
         if: always()
