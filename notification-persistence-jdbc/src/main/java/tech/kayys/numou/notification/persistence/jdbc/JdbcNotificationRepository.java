@@ -2,6 +2,7 @@ package tech.kayys.numou.notification.persistence.jdbc;
 
 import tech.kayys.numou.notification.application.port.NotificationRepository;
 import tech.kayys.numou.notification.domain.Notification;
+import tech.kayys.numou.notification.domain.event.NotificationCreatedEvent;
 import tech.kayys.numou.event.domain.EventEnvelope;
 import tech.kayys.numou.event.domain.identifier.EventId;
 import tech.kayys.numou.event.domain.valueobject.EventMetadata;
