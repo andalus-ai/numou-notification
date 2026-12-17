@@ -32,7 +32,7 @@
 - [ ] Add PostgreSQL process crash/restart, multi-worker lease recovery, and failure-injection tests.
 - [ ] Add dead-letter inspection and audited, idempotent replay for local delivery jobs.
 
-See [N3 Reliability Integration Decision](RELIABILITY-INTEGRATION.md) for verified contracts, the transaction blocker, and acceptance gates.
+See [N3 Reliability Integration](RELIABILITY-INTEGRATION.md) for the transaction implementation, host wiring requirements, and remaining acceptance gates.
 
 ## N4 — Security and tenancy
 - [x] Verified tenant and principal propagation contract and Numou Security bridge.
