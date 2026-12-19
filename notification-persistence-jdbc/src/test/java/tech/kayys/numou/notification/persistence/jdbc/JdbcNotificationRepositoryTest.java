@@ -220,7 +220,23 @@ class JdbcNotificationRepositoryTest {
         }
     }
 
-    private long countFanout(UUID notificationId) {\n        try (var connection = dataSource().getConnection();\n             var statement = connection.prepareStatement("SELECT count(*) FROM notification_fanout_request WHERE notification_id = ?")) {\n            statement.setObject(1, notificationId);\n            try (var rows = statement.executeQuery()) { rows.next(); return rows.getLong(1); }\n        } catch (Exception e) { throw new IllegalStateException("Unable to count fan-out requests", e); }\n    }\n\n    private long countFanoutForTenant(UUID tenantId) {\n        try (var connection = dataSource().getConnection();\n             var statement = connection.prepareStatement("SELECT count(*) FROM notification_fanout_request WHERE tenant_id = ?")) {\n            statement.setObject(1, tenantId);\n            try (var rows = statement.executeQuery()) { rows.next(); return rows.getLong(1); }\n        } catch (Exception e) { throw new IllegalStateException("Unable to count fan-out requests", e); }\n    }\n\n    private long countOutboxForTenant(UUID tenantId) {
+    private long countFanout(UUID notificationId) {
+        try (var connection = dataSource().getConnection();
+             var statement = connection.prepareStatement("SELECT count(*) FROM notification_fanout_request WHERE notification_id = ?")) {
+            statement.setObject(1, notificationId);
+            try (var rows = statement.executeQuery()) { rows.next(); return rows.getLong(1); }
+        } catch (Exception e) { throw new IllegalStateException("Unable to count fan-out requests", e); }
+    }
+
+    private long countFanoutForTenant(UUID tenantId) {
+        try (var connection = dataSource().getConnection();
+             var statement = connection.prepareStatement("SELECT count(*) FROM notification_fanout_request WHERE tenant_id = ?")) {
+            statement.setObject(1, tenantId);
+            try (var rows = statement.executeQuery()) { rows.next(); return rows.getLong(1); }
+        } catch (Exception e) { throw new IllegalStateException("Unable to count fan-out requests", e); }
+    }
+
+    private long countOutboxForTenant(UUID tenantId) {
         try (var connection = dataSource().getConnection();
              var statement = connection.prepareStatement("SELECT count(*) FROM platform_outbox WHERE tenant_id = ?")) {
             statement.setObject(1, tenantId);
@@ -247,7 +263,8 @@ class JdbcNotificationRepositoryTest {
         try (var connection = dataSource.getConnection(); var statement = connection.createStatement()) {
             statement.execute("DROP TABLE IF EXISTS platform_outbox CASCADE");
             statement.execute("DROP TABLE IF EXISTS notification_push_token_migration_audit CASCADE");
-            statement.execute("DROP TABLE IF EXISTS notification_fanout_request CASCADE");\n            statement.execute("DROP TABLE IF EXISTS notification_delivery_job CASCADE");
+            statement.execute("DROP TABLE IF EXISTS notification_fanout_request CASCADE");
+            statement.execute("DROP TABLE IF EXISTS notification_delivery_job CASCADE");
             statement.execute("DROP TABLE IF EXISTS notification_push_device CASCADE");
             statement.execute("DROP TABLE IF EXISTS notification_inbox CASCADE");
         }
@@ -257,7 +274,8 @@ class JdbcNotificationRepositoryTest {
                 "V3__notification_delivery_jobs.sql",
                 "V4__notification_push_token_encryption.sql",
                 "V5__notification_push_token_migration_audit.sql",
-                "V6__social_graph_delivery_suppression.sql",\n                "V7__notification_fanout_requests.sql")) {
+                "V6__social_graph_delivery_suppression.sql",
+                "V7__notification_fanout_requests.sql")) {
             String sql;
             try (var stream = JdbcNotificationRepositoryTest.class
                     .getResourceAsStream("/db/migration/" + migration)) {
