@@ -19,8 +19,7 @@
 
 ## N3 — Durable delivery and Reliability integration
 - [x] Integrate canonical Reliability JDBC append SPI in the same transaction as a newly inserted inbox row.
-- [x] Define the versioned, minimal `notification.created` event and stable event identity.
-- [x] Add PostgreSQL tests for idempotent event creation and rollback on append failure.
+- [x] Define the versioned, minimal notification.created event and stable event identity.
 - [ ] Wire the host canonical appender bean and event registry; verify relay round-trip.
 - [x] Specify durable fan-out lifecycle, routing, lease/fencing, and recovery invariants.
 - [x] Add the framework-neutral host-owned route-resolution port.
@@ -28,14 +27,25 @@
 - [x] Insert fan-out intent atomically with inbox and Reliability outbox writes.
 - [x] Add fenced persistence of the immutable provider-route snapshot before job materialization.
 - [x] Add the recoverable application worker with bounded retry/backoff and configured-provider validation.
-- [x] Reuse the existing `NotificationDeliveryEnqueuer` for per-device job creation.
-- [x] Add application and PostgreSQL tests for route snapshot reuse, partial progress, concurrent claims, lease recovery, and fencing (CI execution pending for this branch).
-- [ ] Supply production tenant/recipient route policy and configured provider codes from the host.
+- [x] Reuse the existing NotificationDeliveryEnqueuer for per-device job creation.
+- [x] Add application and PostgreSQL tests for route snapshot reuse, partial progress, concurrent claims, lease recovery, and fencing (GitHub Actions run #50457648589 passed).
+- [ ] Supply production tenant/recipient route policy and configured provider codes from a real host.
 - [ ] Wire an explicit host scheduler and verify Quarkus 4 startup/composition.
-- [ ] Add operator-authorized dead-letter inspection and audited replay/policy re-evaluation.
 - [ ] Verify end-to-end resolver failure, restart recovery, and full provider delivery in host integration tests.
 
-See [N3 Reliability Integration](RELIABILITY-INTEGRATION.md) and [Durable Fan-out Design](FANOUT-DELIVERY-DESIGN.md).
+## N3-O — Fan-out operator operations
+- [x] Audit current dead-letter state, lease fencing, route snapshot, and host security context.
+- [x] Specify tenant-scoped dead-letter inspection and replay authorization contract.
+- [x] Specify append-only replay audit and same-transaction state/audit invariant.
+- [x] Add framework-neutral verified operator-context and host-authorization ports (host implementations remain required).
+- [x] Implement tenant-bound, metadata-only keyset-paginated dead-letter repository queries.
+- [x] Implement tenant-scoped idempotent DEAD-to-PENDING replay preserving the immutable route snapshot.
+- [x] Persist append-only replay audit metadata atomically with the DEAD-to-PENDING transition.
+- [x] Add application authorization/cursor tests and PostgreSQL replay idempotency/concurrency/rollback tests (CI execution pending).
+- [ ] Add host-backed Quarkus authorization and HTTP endpoint composition; keep endpoints unavailable until verified host implementations are supplied.
+- [ ] Keep route re-evaluation deferred until partial delivery reconciliation exists.
+
+See N3 Reliability Integration, Durable Fan-out Design, and Fan-out Operator Operations.
 
 ## N4 — Security and tenancy
 - [x] Verify tenant/principal propagation and tenant-scoped persistence.
