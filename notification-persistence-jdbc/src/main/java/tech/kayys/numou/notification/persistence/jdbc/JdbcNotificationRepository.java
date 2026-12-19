@@ -85,6 +85,24 @@ public final class JdbcNotificationRepository implements NotificationRepository 
                     OutboxEntry entry = new OutboxEntry(notification.id(), envelope,
                             notification.createdAt(), notification.createdAt(), 0, false, null);
                     outboxAppender.append(connection, List.of(entry));
+                    // Durable delivery intent shares the inbox + platform-outbox transaction.
+                    try (PreparedStatement fanout = connection.prepareStatement("""
+                            INSERT INTO notification_fanout_request
+                                (id, tenant_id, recipient_id, notification_id, status, attempt_count,
+                                 created_at, next_attempt_at)
+                            VALUES (?, ?, ?, ?, 'PENDING', 0, ?, ?)
+                            ON CONFLICT (tenant_id, notification_id) DO NOTHING
+                            """)) {
+                        fanout.setObject(1, notification.id());
+                        fanout.setObject(2, notification.tenantId());
+                        fanout.setObject(3, notification.recipientId());
+                        fanout.setObject(4, notification.id());
+                        fanout.setTimestamp(5, Timestamp.from(notification.createdAt()));
+                        fanout.setTimestamp(6, Timestamp.from(notification.createdAt()));
+                        if (fanout.executeUpdate() != 1) {
+                            throw new SQLException("fan-out request insert invariant failed");
+                        }
+                    }
                 }
 
                 connection.commit();

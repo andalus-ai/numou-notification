@@ -199,6 +199,7 @@ class JdbcNotificationDeliveryJobRepositoryTest {
     private static void executeMigrations(DataSource dataSource) throws Exception {
         try (var connection = dataSource.getConnection(); var statement = connection.createStatement()) {
             statement.execute("DROP TABLE IF EXISTS notification_push_token_migration_audit CASCADE");
+            statement.execute("DROP TABLE IF EXISTS notification_fanout_request CASCADE");
             statement.execute("DROP TABLE IF EXISTS notification_delivery_job CASCADE");
             statement.execute("DROP TABLE IF EXISTS notification_push_device CASCADE");
             statement.execute("DROP TABLE IF EXISTS notification_inbox CASCADE");
@@ -209,7 +210,8 @@ class JdbcNotificationDeliveryJobRepositoryTest {
                 "V3__notification_delivery_jobs.sql",
                 "V4__notification_push_token_encryption.sql",
                 "V5__notification_push_token_migration_audit.sql",
-                "V6__social_graph_delivery_suppression.sql")) {
+                "V6__social_graph_delivery_suppression.sql",
+                "V7__notification_fanout_requests.sql")) {
             String sql;
             try (var stream = JdbcNotificationDeliveryJobRepositoryTest.class
                     .getResourceAsStream("/db/migration/" + migration)) {

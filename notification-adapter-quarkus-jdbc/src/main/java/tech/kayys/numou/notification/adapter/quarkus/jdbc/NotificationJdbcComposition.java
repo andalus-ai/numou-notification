@@ -3,12 +3,14 @@ package tech.kayys.numou.notification.adapter.quarkus.jdbc;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Produces;
 import tech.kayys.numou.notification.application.port.PushDeviceRepository;
+import tech.kayys.numou.notification.application.port.NotificationFanoutRequestRepository;
 import tech.kayys.numou.notification.application.port.NotificationRepository;
 import tech.kayys.numou.notification.application.port.PushTokenProtector;
 import tech.kayys.numou.notification.persistence.jdbc.AesGcmPushTokenProtector;
 import tech.kayys.numou.notification.persistence.jdbc.JdbcPushDeviceRepository;
 import tech.kayys.numou.notification.persistence.jdbc.PushTokenKeyProvider;
 import tech.kayys.numou.notification.persistence.jdbc.JdbcNotificationRepository;
+import tech.kayys.numou.notification.persistence.jdbc.JdbcNotificationFanoutRequestRepository;
 import tech.kayys.numou.reliability.spi.port.JdbcOutboxAppendPort;
 
 import javax.sql.DataSource;
@@ -29,6 +31,13 @@ public class NotificationJdbcComposition {
         return new JdbcNotificationRepository(
                 Objects.requireNonNull(dataSource, "host DataSource is required"),
                 Objects.requireNonNull(outboxAppender, "canonical Reliability JDBC appender is required"));
+    }
+
+    @Produces
+    @ApplicationScoped
+    public NotificationFanoutRequestRepository notificationFanoutRequestRepository(DataSource dataSource) {
+        return new JdbcNotificationFanoutRequestRepository(
+                Objects.requireNonNull(dataSource, "host DataSource is required"));
     }
 
     @Produces
