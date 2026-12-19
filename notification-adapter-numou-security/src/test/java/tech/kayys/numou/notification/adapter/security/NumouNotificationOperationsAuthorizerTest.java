@@ -65,6 +65,31 @@ class NumouNotificationOperationsAuthorizerTest {
     }
 
     @Test
+    void deniedDecisionUsesSecurityAuditPathAndReturnsFalse() {
+        var auditCalls = new java.util.concurrent.atomic.AtomicInteger();
+        var audit = new AuditPort() {
+            @Override public Uni<Void> append(AuditEntry entry) {
+                auditCalls.incrementAndGet();
+                return Uni.createFrom().voidItem();
+            }
+            @Override public Uni<Void> appendAll(List<AuditEntry> entries) { return Uni.createFrom().voidItem(); }
+            @Override public Uni<List<AuditEntry>> findByResource(String resource, String resourceId) {
+                return Uni.createFrom().item(List.of());
+            }
+        };
+        var verified = verifiedContext();
+        CurrentSecurity current = new CurrentSecurity() {
+            @Override public SecurityContext require() { return verified; }
+        };
+        var authorizer = new NumouNotificationOperationsAuthorizer(current,
+                new AuthorizationService(context -> Uni.createFrom().item(Set.of()), audit));
+
+        assertFalse(await(authorizer.isAllowed(TENANT, PRINCIPAL,
+                NotificationFanoutOperationsService.READ_PERMISSION)));
+        assertEquals(1, auditCalls.get());
+    }
+
+    @Test
     void roleDefaultsKeepReadAndReplayGrantsSeparateAndOptIn() {
         var matrix = NotificationOperatorRolePermissions.defaults();
         var reader = matrix.permissionsFor(Set.of(NotificationOperatorRolePermissions.READER_ROLE));
