@@ -74,7 +74,7 @@ jobs:
         run: mvn -B -ntp -Dmaven.wagon.http.retryHandler.count=8 -f numu/core/pom.xml -pl reliability/reliability-spi -am -DskipTests install
 
       - name: Install Core dependencies required by Numou Security
-        run: mvn -B -ntp -Dmaven.wagon.http.retryHandler.count=8 -f numu/core/pom.xml -pl bom,foundation/numou-foundation-adapter,cache/cache-adapter,observability/observability-api,observability/observability-application -am -DskipTests install
+        run: mvn -B -ntp -Dmaven.wagon.http.retryHandler.count=8 -f numu/core/pom.xml -pl parent,bom,foundation/numou-foundation-adapter,cache/cache-adapter,observability/observability-api,observability/observability-application -am -DskipTests install
 
       - name: Install Numou Security adapter and canonical authorization contracts
         run: mvn -B -ntp -Dmaven.wagon.http.retryHandler.count=8 -f numou-security/pom.xml -pl security-adapter -am -DskipTests install
