@@ -100,7 +100,7 @@ public final class JdbcNotificationFanoutRequestRepository implements Notificati
         return transition("complete fan-out request",
                 "UPDATE notification_fanout_request SET status='COMPLETED', lease_token=NULL, lease_until=NULL, "
                         + "policy_version=?, last_failure_code='' WHERE tenant_id=? AND id=? AND status='IN_FLIGHT' "
-                        + "AND lease_token=? RETURNING " + COLUMNS,
+                        + "AND lease_token=? AND route_resolved=TRUE RETURNING " + COLUMNS,
                 s -> { s.setString(1, version); s.setObject(2, tenantId); s.setObject(3, requestId); s.setObject(4, leaseToken); });
     }
 
