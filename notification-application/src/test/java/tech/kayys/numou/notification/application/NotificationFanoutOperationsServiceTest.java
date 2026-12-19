@@ -9,9 +9,7 @@ import tech.kayys.numou.notification.application.port.NotificationFanoutOperatio
 import tech.kayys.numou.notification.application.port.NotificationFanoutOperationsRepository.ReplayResult;
 import tech.kayys.numou.notification.application.port.NotificationOperationsContext;
 
-import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -73,7 +71,7 @@ class NotificationFanoutOperationsServiceTest {
     }
 
     @Test
-    void replayValidatesReasonAndUsesServerClock() {
+    void replayValidatesReasonAndTrimsOperatorReason() {
         var repository = new RecordingRepository();
         var service = service(Optional.of(new NotificationOperationsContext.Operator(TENANT, PRINCIPAL)),
                 (tenant, principal, permission) -> true, repository);
@@ -81,15 +79,13 @@ class NotificationFanoutOperationsServiceTest {
         assertThrows(IllegalArgumentException.class, () -> service.replay(REQUEST, OPERATION, "x".repeat(501)));
         service.replay(REQUEST, OPERATION, "  approved after investigation  ");
         assertEquals("approved after investigation", repository.lastReplay.get().reason());
-        assertEquals(NOW, repository.lastReplay.get().occurredAt());
     }
 
     private static NotificationFanoutOperationsService service(
             Optional<NotificationOperationsContext.Operator> operator,
             tech.kayys.numou.notification.application.port.NotificationOperationsAuthorizer authorizer,
             RecordingRepository repository) {
-        return new NotificationFanoutOperationsService(() -> operator, authorizer, repository,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+        return new NotificationFanoutOperationsService(() -> operator, authorizer, repository);
     }
 
     private static final class RecordingRepository implements NotificationFanoutOperationsRepository {
