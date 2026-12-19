@@ -37,14 +37,13 @@ public interface NotificationFanoutOperationsRepository {
     record DeadLetterPage(List<DeadLetter> items, Cursor nextCursor) {
         public DeadLetterPage { items = List.copyOf(Objects.requireNonNull(items, "items is required")); }
     }
-    record ReplayCommand(UUID tenantId, UUID requestId, UUID operationId, UUID actorId, String reason, Instant occurredAt) {
+    record ReplayCommand(UUID tenantId, UUID requestId, UUID operationId, UUID actorId, String reason) {
         public ReplayCommand {
             Objects.requireNonNull(tenantId, "tenantId is required");
             Objects.requireNonNull(requestId, "requestId is required");
             Objects.requireNonNull(operationId, "operationId is required");
             Objects.requireNonNull(actorId, "actorId is required");
             Objects.requireNonNull(reason, "reason is required");
-            Objects.requireNonNull(occurredAt, "occurredAt is required");
         }
     }
     record ReplayResult(UUID requestId, UUID operationId, boolean alreadyApplied) {
