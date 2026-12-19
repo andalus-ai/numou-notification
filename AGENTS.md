@@ -62,3 +62,13 @@ Build a reusable, provider-neutral notification capability for Numou products an
 
 ## Documentation
 Update README and relevant capability docs when contracts, migrations, configuration, or operations change. Keep detailed guidance under docs/.
+
+## Operator operations security
+- Operator identity must come only from Numou Security's verified `CurrentSecurity` context after token validation and tenant resolution.
+- Keep Notification application authorization asynchronous using JDK `CompletionStage`; never block on Mutiny or call `await().indefinitely()` from request execution.
+- Map dead-letter inspection to `READ` on `NotificationFanoutDeadLetter` and replay to `PERFORM` on `NotificationFanoutReplay`; do not collapse replay into generic update permission.
+- Verify tenant and principal arguments against the active verified request context before asking Security to authorize.
+- Fail closed on missing context, mismatched identity, unknown permission, or authorization infrastructure failure.
+- Keep Notification operator roles opt-in. Hosts must explicitly merge `NotificationOperatorRolePermissions.defaults()` and assign roles through their identity administration workflow.
+- Do not expose operator HTTP endpoints until the host's authentication, tenant-resolution, role-assignment, and error-mapping integration is verified.
+- See `docs/NOTIFICATION-SECURITY-OPERATIONS.md` for the permission mapping and host integration contract.

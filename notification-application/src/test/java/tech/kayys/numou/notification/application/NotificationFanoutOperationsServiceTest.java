@@ -13,6 +13,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -29,16 +31,14 @@ class NotificationFanoutOperationsServiceTest {
         var repository = new RecordingRepository();
         var permissions = new java.util.HashSet<String>();
         var service = service(Optional.of(new NotificationOperationsContext.Operator(TENANT, PRINCIPAL)),
-                (tenant, principal, permission) -> permissions.contains(permission), repository);
+                (tenant, principal, permission) -> CompletableFuture.completedFuture(permissions.contains(permission)), repository);
 
-        assertThrows(NotificationFanoutOperationsService.ForbiddenNotificationOperationException.class,
-                () -> service.listDeadLetters(null, 25));
+        assertCompletionFailure(() -> service.listDeadLetters(null, 25));
         permissions.add(NotificationFanoutOperationsService.READ_PERMISSION);
-        service.listDeadLetters(null, 25);
-        assertThrows(NotificationFanoutOperationsService.ForbiddenNotificationOperationException.class,
-                () -> service.replay(REQUEST, OPERATION, "operator requested retry"));
+        await(service.listDeadLetters(null, 25));
+        assertCompletionFailure(() -> service.replay(REQUEST, OPERATION, "operator requested retry"));
         permissions.add(NotificationFanoutOperationsService.REPLAY_PERMISSION);
-        service.replay(REQUEST, OPERATION, "operator requested retry");
+        await(service.replay(REQUEST, OPERATION, "operator requested retry"));
 
         assertEquals(TENANT, repository.lastReplay.get().tenantId());
         assertEquals(PRINCIPAL, repository.lastReplay.get().actorId());
@@ -46,7 +46,8 @@ class NotificationFanoutOperationsServiceTest {
 
     @Test
     void missingVerifiedOperatorCannotReadOrReplay() {
-        var service = service(Optional.empty(), (tenant, principal, permission) -> true, new RecordingRepository());
+        var service = service(Optional.empty(),
+                (tenant, principal, permission) -> CompletableFuture.completedFuture(true), new RecordingRepository());
         assertThrows(NotificationFanoutOperationsService.UnauthenticatedNotificationOperatorException.class,
                 () -> service.listDeadLetters(null, 25));
         assertThrows(NotificationFanoutOperationsService.UnauthenticatedNotificationOperatorException.class,
@@ -57,10 +58,10 @@ class NotificationFanoutOperationsServiceTest {
     void cursorIsBoundToVerifiedTenantAndPaginationIsBounded() {
         var repository = new RecordingRepository();
         var service = service(Optional.of(new NotificationOperationsContext.Operator(TENANT, PRINCIPAL)),
-                (tenant, principal, permission) -> true, repository);
+                (tenant, principal, permission) -> CompletableFuture.completedFuture(true), repository);
         var next = new Cursor(TENANT, NOW, UUID.randomUUID());
         String token = NotificationFanoutOperationsService.encodeCursor(next);
-        service.listDeadLetters(token, 25);
+        await(service.listDeadLetters(token, 25));
         assertEquals(next, repository.lastCursor.get());
 
         UUID otherTenant = UUID.randomUUID();
@@ -74,11 +75,21 @@ class NotificationFanoutOperationsServiceTest {
     void replayValidatesReasonAndTrimsOperatorReason() {
         var repository = new RecordingRepository();
         var service = service(Optional.of(new NotificationOperationsContext.Operator(TENANT, PRINCIPAL)),
-                (tenant, principal, permission) -> true, repository);
+                (tenant, principal, permission) -> CompletableFuture.completedFuture(true), repository);
         assertThrows(IllegalArgumentException.class, () -> service.replay(REQUEST, OPERATION, "  "));
         assertThrows(IllegalArgumentException.class, () -> service.replay(REQUEST, OPERATION, "x".repeat(501)));
-        service.replay(REQUEST, OPERATION, "  approved after investigation  ");
+        await(service.replay(REQUEST, OPERATION, "  approved after investigation  "));
         assertEquals("approved after investigation", repository.lastReplay.get().reason());
+    }
+
+    @Test
+    void authorizationInfrastructureFailureFailsClosed() {
+        var repository = new RecordingRepository();
+        var service = service(Optional.of(new NotificationOperationsContext.Operator(TENANT, PRINCIPAL)),
+                (tenant, principal, permission) -> CompletableFuture.failedFuture(new IllegalStateException("auth unavailable")),
+                repository);
+        assertCompletionFailure(() -> service.listDeadLetters(null, 25));
+        assertNull(repository.lastCursor.get());
     }
 
     private static NotificationFanoutOperationsService service(
@@ -86,6 +97,14 @@ class NotificationFanoutOperationsServiceTest {
             tech.kayys.numou.notification.application.port.NotificationOperationsAuthorizer authorizer,
             RecordingRepository repository) {
         return new NotificationFanoutOperationsService(() -> operator, authorizer, repository);
+    }
+
+    private static <T> T await(java.util.concurrent.CompletionStage<T> stage) {
+        return stage.toCompletableFuture().join();
+    }
+
+    private static void assertCompletionFailure(java.util.function.Supplier<? extends java.util.concurrent.CompletionStage<?>> action) {
+        assertThrows(CompletionException.class, () -> await(action.get()));
     }
 
     private static final class RecordingRepository implements NotificationFanoutOperationsRepository {
