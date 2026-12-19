@@ -15,7 +15,8 @@ import java.util.UUID;
 /** PostgreSQL fan-out work queue with bounded SKIP LOCKED claims and lease fencing. */
 public final class JdbcNotificationFanoutRequestRepository implements NotificationFanoutRequestRepository {
     private static final String COLUMNS = "id, tenant_id, recipient_id, notification_id, status, attempt_count, "
-            + "created_at, next_attempt_at, lease_token, lease_until, policy_version, last_failure_code";
+            + "created_at, next_attempt_at, lease_token, lease_until, policy_version, route_resolved, "
+            + "resolved_provider_codes, last_failure_code";
     private final DataSource dataSource;
 
     public JdbcNotificationFanoutRequestRepository(DataSource dataSource) {
@@ -39,7 +40,8 @@ public final class JdbcNotificationFanoutRequestRepository implements Notificati
                 + "FROM candidates WHERE request.id = candidates.id "
                 + "RETURNING request.id, request.tenant_id, request.recipient_id, request.notification_id, "
                 + "request.status, request.attempt_count, request.created_at, request.next_attempt_at, "
-                + "request.lease_token, request.lease_until, request.policy_version, request.last_failure_code";
+                + "request.lease_token, request.lease_until, request.policy_version, request.route_resolved, "
+                + "request.resolved_provider_codes, request.last_failure_code";
         try (Connection connection = dataSource.getConnection()) {
             boolean auto = connection.getAutoCommit();
             connection.setAutoCommit(false);
@@ -64,6 +66,31 @@ public final class JdbcNotificationFanoutRequestRepository implements Notificati
         } catch (SQLException e) {
             throw failure("claim fan-out requests", e);
         }
+    }
+
+    @Override
+    public Optional<NotificationFanoutRequest> markResolved(
+            UUID tenantId, UUID requestId, UUID leaseToken, String policyVersion, List<String> providerCodes) {
+        String version = bounded(policyVersion, NotificationFanoutRequest.MAX_POLICY_VERSION_LENGTH, "policyVersion");
+        Objects.requireNonNull(providerCodes, "providerCodes is required");
+        if (providerCodes.size() > NotificationFanoutRequest.MAX_ROUTES)
+            throw new IllegalArgumentException("too many provider routes");
+        List<String> normalized = providerCodes.stream()
+                .map(code -> bounded(code, NotificationFanoutRequest.MAX_PROVIDER_CODE_LENGTH, "providerCode"))
+                .toList();
+        if (new java.util.HashSet<>(normalized).size() != normalized.size())
+            throw new IllegalArgumentException("duplicate provider routes");
+        return transition("persist fan-out route snapshot",
+                "UPDATE notification_fanout_request SET policy_version=?, route_resolved=TRUE, "
+                        + "resolved_provider_codes=? WHERE tenant_id=? AND id=? AND status='IN_FLIGHT' "
+                        + "AND lease_token=? AND route_resolved=FALSE RETURNING " + COLUMNS,
+                s -> {
+                    s.setString(1, version);
+                    s.setArray(2, s.getConnection().createArrayOf("varchar", normalized.toArray()));
+                    s.setObject(3, tenantId);
+                    s.setObject(4, requestId);
+                    s.setObject(5, leaseToken);
+                });
     }
 
     @Override
@@ -113,13 +140,23 @@ public final class JdbcNotificationFanoutRequestRepository implements Notificati
 
     private static NotificationFanoutRequest map(ResultSet row) throws SQLException {
         Timestamp leaseUntil = row.getTimestamp("lease_until");
+        java.sql.Array routeArray = row.getArray("resolved_provider_codes");
+        List<String> providerCodes = List.of();
+        if (routeArray != null) {
+            try {
+                providerCodes = java.util.Arrays.asList((String[]) routeArray.getArray());
+            } finally {
+                routeArray.free();
+            }
+        }
         return new NotificationFanoutRequest(row.getObject("id", UUID.class),
                 row.getObject("tenant_id", UUID.class), row.getObject("recipient_id", UUID.class),
                 row.getObject("notification_id", UUID.class),
                 NotificationFanoutRequest.Status.valueOf(row.getString("status")), row.getInt("attempt_count"),
                 row.getTimestamp("created_at").toInstant(), row.getTimestamp("next_attempt_at").toInstant(),
                 row.getObject("lease_token", UUID.class), leaseUntil == null ? null : leaseUntil.toInstant(),
-                row.getString("policy_version"), row.getString("last_failure_code"));
+                row.getString("policy_version"), providerCodes, row.getBoolean("route_resolved"),
+                row.getString("last_failure_code"));
     }
 
     private static String bounded(String value, int max, String field) {
