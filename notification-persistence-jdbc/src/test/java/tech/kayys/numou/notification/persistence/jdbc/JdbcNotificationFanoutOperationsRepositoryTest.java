@@ -24,7 +24,7 @@ class JdbcNotificationFanoutOperationsRepositoryTest {
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
 
-    private final Instant now = Instant.parse("2026-12-20T00:00:00Z");
+    private final Instant now = Instant.now().minusSeconds(3600);
     private JdbcNotificationFanoutOperationsRepository repository;
     private DataSource dataSource;
 
@@ -159,7 +159,7 @@ class JdbcNotificationFanoutOperationsRepositoryTest {
                     INSERT INTO notification_fanout_request
                         (id, tenant_id, recipient_id, notification_id, status, attempt_count, created_at,
                          next_attempt_at, policy_version, route_resolved, resolved_provider_codes, last_failure_code)
-                    VALUES (?, ?, ?, ?, 'DEAD', 4, ?, ?, 'policy-v8', TRUE, ARRAY['FCM','APNS'], 'provider_unavailable')
+                    VALUES (?, ?, ?, ?, 'DEAD', 4, ?, ?, 'policy-v8', TRUE, ARRAY['FCM','APNS']::VARCHAR(40)[], 'provider_unavailable')
                     """)) {
                 statement.setObject(1, request); statement.setObject(2, tenant); statement.setObject(3, recipient);
                 statement.setObject(4, notification); statement.setTimestamp(5, java.sql.Timestamp.from(now));
