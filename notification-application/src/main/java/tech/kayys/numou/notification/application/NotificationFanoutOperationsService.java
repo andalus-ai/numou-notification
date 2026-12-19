@@ -8,8 +8,6 @@ import tech.kayys.numou.notification.application.port.NotificationFanoutOperatio
 import tech.kayys.numou.notification.application.port.NotificationOperationsAuthorizer;
 import tech.kayys.numou.notification.application.port.NotificationOperationsContext;
 
-import java.time.Clock;
-import java.time.Instant;
 import java.util.Base64;
 import java.util.Objects;
 import java.util.UUID;
@@ -24,14 +22,12 @@ public final class NotificationFanoutOperationsService {
     private final NotificationOperationsContext context;
     private final NotificationOperationsAuthorizer authorizer;
     private final NotificationFanoutOperationsRepository repository;
-    private final Clock clock;
 
     public NotificationFanoutOperationsService(NotificationOperationsContext context,
-            NotificationOperationsAuthorizer authorizer, NotificationFanoutOperationsRepository repository, Clock clock) {
+            NotificationOperationsAuthorizer authorizer, NotificationFanoutOperationsRepository repository) {
         this.context = Objects.requireNonNull(context, "context is required");
         this.authorizer = Objects.requireNonNull(authorizer, "authorizer is required");
         this.repository = Objects.requireNonNull(repository, "repository is required");
-        this.clock = Objects.requireNonNull(clock, "clock is required");
     }
 
     public DeadLetterPage listDeadLetters(String cursorToken, int limit) {
@@ -55,7 +51,7 @@ public final class NotificationFanoutOperationsService {
         var operator = requireOperator();
         requirePermission(operator.tenantId(), operator.principalId(), REPLAY_PERMISSION);
         return repository.replay(new ReplayCommand(operator.tenantId(), requestId, operationId,
-                operator.principalId(), normalizedReason, Instant.now(clock)));
+                operator.principalId(), normalizedReason));
     }
 
     private NotificationOperationsContext.Operator requireOperator() {
