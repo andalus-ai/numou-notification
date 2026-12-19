@@ -10,6 +10,7 @@ on:
       - "notification-persistence-jdbc/**"
       - "notification-adapter-quarkus/**"
       - "notification-adapter-quarkus-jdbc/**"
+      - "notification-adapter-numou-security/**"
       - "pom.xml"
       - ".github/workflows/n3-reliability-integration.yml"
   push:
@@ -59,13 +60,25 @@ jobs:
             numu/core/pom.xml
             numou-notification/pom.xml
 
+      - name: Check out Numou Security integration contracts
+        uses: actions/checkout@v4
+        with:
+          repository: andalus-ai/numou-security
+          path: numou-security
+
       # Maven Central occasionally responds with HTTP 429. Retry artifact
       # resolution more times; this does not hide compilation or test failures.
       - name: Install canonical event and Reliability contracts
         run: mvn -B -ntp -Dmaven.wagon.http.retryHandler.count=8 -f numu/core/pom.xml -pl reliability/reliability-spi -am -DskipTests install
 
-      - name: Verify Notification JDBC composition and Testcontainers repository suite
-        run: mvn -B -ntp -Dmaven.wagon.http.retryHandler.count=8 -f numou-notification/pom.xml -pl notification-adapter-quarkus-jdbc -am verify
+      - name: Install Core dependencies required by Numou Security
+        run: mvn -B -ntp -Dmaven.wagon.http.retryHandler.count=8 -f numu/core/pom.xml -pl bom,foundation/numou-foundation-adapter,cache/cache-adapter,observability/observability-api,observability/observability-application -am -DskipTests install
+
+      - name: Install Numou Security adapter and canonical authorization contracts
+        run: mvn -B -ntp -Dmaven.wagon.http.retryHandler.count=8 -f numou-security/pom.xml -pl security-adapter -am -DskipTests install
+
+      - name: Verify Notification JDBC and Security integration modules
+        run: mvn -B -ntp -Dmaven.wagon.http.retryHandler.count=8 -f numou-notification/pom.xml -pl notification-adapter-quarkus-jdbc,notification-adapter-numou-security -am verify
 
       - name: Upload Notification test reports
         if: always()
