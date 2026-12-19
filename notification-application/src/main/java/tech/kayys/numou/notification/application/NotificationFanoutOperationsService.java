@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletionStage;
 
 /** Host-authorized dead-letter inspection and explicit replay use cases. */
 public final class NotificationFanoutOperationsService {
@@ -31,35 +32,43 @@ public final class NotificationFanoutOperationsService {
         this.repository = Objects.requireNonNull(repository, "repository is required");
     }
 
-    public DeadLetterPage listDeadLetters(String cursorToken, int limit) {
+    public CompletionStage<DeadLetterPage> listDeadLetters(String cursorToken, int limit) {
         if (limit < 1 || limit > MAX_PAGE_SIZE) throw new IllegalArgumentException("limit must be between 1 and " + MAX_PAGE_SIZE);
         var operator = requireOperator();
-        requirePermission(operator.tenantId(), operator.principalId(), READ_PERMISSION);
         Cursor cursor = decodeCursor(cursorToken, operator.tenantId());
-        DeadLetterPage page = repository.listDeadLetters(operator.tenantId(), cursor, limit + 1);
-        if (page.items().size() <= limit) return page;
-        var visible = page.items().subList(0, limit);
-        var last = visible.getLast();
-        return new DeadLetterPage(visible, new Cursor(operator.tenantId(), last.createdAt(), last.id()));
+        return requirePermission(operator.tenantId(), operator.principalId(), READ_PERMISSION)
+                .thenApply(allowed -> {
+                    if (!allowed) throw new ForbiddenNotificationOperationException();
+                    DeadLetterPage page = repository.listDeadLetters(operator.tenantId(), cursor, limit + 1);
+                    if (page.items().size() <= limit) return page;
+                    var visible = page.items().subList(0, limit);
+                    var last = visible.getLast();
+                    return new DeadLetterPage(visible, new Cursor(operator.tenantId(), last.createdAt(), last.id()));
+                });
     }
 
-    public ReplayResult replay(UUID requestId, UUID operationId, String reason) {
+    public CompletionStage<ReplayResult> replay(UUID requestId, UUID operationId, String reason) {
         Objects.requireNonNull(requestId, "requestId is required");
         Objects.requireNonNull(operationId, "operationId is required");
         String normalizedReason = Objects.requireNonNull(reason, "reason is required").trim();
         if (normalizedReason.isEmpty() || normalizedReason.length() > MAX_REASON_LENGTH)
             throw new IllegalArgumentException("reason must contain 1.." + MAX_REASON_LENGTH + " characters");
         var operator = requireOperator();
-        requirePermission(operator.tenantId(), operator.principalId(), REPLAY_PERMISSION);
-        return repository.replay(new ReplayCommand(operator.tenantId(), requestId, operationId,
-                operator.principalId(), normalizedReason));
+        return requirePermission(operator.tenantId(), operator.principalId(), REPLAY_PERMISSION)
+                .thenApply(allowed -> {
+                    if (!allowed) throw new ForbiddenNotificationOperationException();
+                    return repository.replay(new ReplayCommand(operator.tenantId(), requestId, operationId,
+                            operator.principalId(), normalizedReason));
+                });
+    }
+
+    private CompletionStage<Boolean> requirePermission(UUID tenantId, UUID principalId, String permission) {
+        return authorizer.isAllowed(tenantId, principalId, permission)
+                .exceptionally(failure -> false);
     }
 
     private NotificationOperationsContext.Operator requireOperator() {
         return context.currentOperator().orElseThrow(UnauthenticatedNotificationOperatorException::new);
-    }
-    private void requirePermission(UUID tenantId, UUID principalId, String permission) {
-        if (!authorizer.isAllowed(tenantId, principalId, permission)) throw new ForbiddenNotificationOperationException();
     }
     private static Cursor decodeCursor(String token, UUID tenantId) {
         if (token == null || token.isBlank()) return null;
