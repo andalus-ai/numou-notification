@@ -21,7 +21,7 @@ The current NotificationRequestContext is a recipient context. It must not be re
 
 The host remains the authority for authentication, tenant membership, and authorization. Notification must not create a parallel role/group/permission model or parse JWT claims itself.
 
-The implementation must introduce a distinct host-facing operations context that returns a verified tenantId and principalId, plus an authorization port that checks the requested permission for that verified principal and tenant. The REST adapter may require authentication, but authentication alone is not sufficient.
+The application now defines distinct NotificationOperationsContext and NotificationOperationsAuthorizer ports. The host must implement them using verified identity and its canonical authorization capability; the Notification module does not infer tenant or actor from request data. The REST adapter may require authentication, but authentication alone is not sufficient.
 
 Required permissions:
 - notification.fanout.dead-letter.read — inspect dead-letter metadata.
@@ -32,6 +32,8 @@ Tenant and actor identifiers are derived exclusively from the verified host cont
 Policy re-evaluation is intentionally excluded from this first replay capability. It requires a separate stronger permission and a delivery-job cancellation/supersession design because a dead fan-out request may already have materialized some provider jobs. Clearing its route snapshot could create additional sends under a changed policy and is unsafe without explicit reconciliation.
 
 ## Dead-letter inspection
+
+The JDBC repository and application service implement the metadata-only tenant-scoped query and keyset cursor. Cursor payloads carry the tenant ID and are rejected when reused under a different verified tenant. The host REST layer still needs to serialize the cursor and map authorization/not-found exceptions consistently.
 
 The read API returns metadata only:
 - fan-out request ID and notification ID;
@@ -44,6 +46,8 @@ It must not return notification title/body, recipient profile data, push tokens,
 Queries are always tenant-scoped and filter to DEAD. Use keyset pagination ordered by created_at, id, with an opaque cursor bound to the tenant and filter. Page size is bounded (default 25, maximum 100). Do not use offset pagination for an unbounded operational queue.
 
 ## Replay command
+
+The application service and JDBC repository implement explicit replay. PostgreSQL uses row locking, tenant-scoped state updates, database-side CURRENT_TIMESTAMP, and a unique tenant/operation key. The route snapshot columns are not modified by replay.
 
 Replay is an explicit operator command, not an automatic retry and not a worker-side state transition.
 
@@ -65,6 +69,10 @@ A replay does not send provider traffic in the request thread. It only makes the
 The operationId is unique within a tenant. A repeated command with the same operation ID and identical target/action must return the original outcome without replaying again. Reusing that ID for a different target or action is an idempotency conflict. The reason and actor must not be overwritten on a duplicate.
 
 ## Append-only audit record
+
+Migration V9 adds the replay audit table and request lookup index. The application exposes no audit update/delete operation; database grants and retention remain a host deployment responsibility.
+
+
 
 The replay audit record should contain:
 - audit ID, tenant ID, fan-out request ID;
