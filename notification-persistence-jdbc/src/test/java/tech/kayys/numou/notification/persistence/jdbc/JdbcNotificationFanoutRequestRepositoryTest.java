@@ -42,14 +42,8 @@ class JdbcNotificationFanoutRequestRepositoryTest {
                     )
                     """);
         }
-        String migration;
-        try (var stream = getClass().getResourceAsStream("/db/migration/V7__notification_fanout_requests.sql")) {
-            if (stream == null) throw new IllegalStateException("V7 migration missing");
-            migration = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-        }
-        try (var connection = dataSource.getConnection(); var statement = connection.createStatement()) {
-            for (String command : migration.split(";")) if (!command.isBlank()) statement.execute(command);
-        }
+        executeMigration(dataSource, "V7__notification_fanout_requests.sql");
+        executeMigration(dataSource, "V8__notification_fanout_route_snapshot.sql");
         repository = new JdbcNotificationFanoutRequestRepository(dataSource);
     }
 
@@ -93,6 +87,7 @@ class JdbcNotificationFanoutRequestRepositoryTest {
         assertTrue(repository.markCompleted(request.tenantId(), request.id(), firstLease, "policy-v1").isEmpty());
         assertTrue(repository.markCompleted(UUID.randomUUID(), request.id(), secondLease, "policy-v1").isEmpty());
 
+        assertTrue(repository.markResolved(request.tenantId(), request.id(), secondLease, "policy-v1", List.of("FCM")).isPresent());
         var completed = repository.markCompleted(request.tenantId(), request.id(), secondLease, "policy-v1").orElseThrow();
         assertEquals(NotificationFanoutRequest.Status.COMPLETED, completed.status());
         assertEquals("policy-v1", completed.policyVersion());
@@ -116,6 +111,17 @@ class JdbcNotificationFanoutRequestRepositoryTest {
         var dead = repository.markDead(request.tenantId(), request.id(), nextLease, "policy_unavailable").orElseThrow();
         assertEquals(NotificationFanoutRequest.Status.DEAD, dead.status());
         assertTrue(repository.claimDue(now.plusSeconds(120), now.plusSeconds(150), 10, UUID.randomUUID()).isEmpty());
+    }
+
+    private void executeMigration(DataSource dataSource, String name) throws Exception {
+        String sql;
+        try (var stream = getClass().getResourceAsStream("/db/migration/" + name)) {
+            if (stream == null) throw new IllegalStateException("Migration missing: " + name);
+            sql = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        try (var connection = dataSource.getConnection(); var statement = connection.createStatement()) {
+            for (String command : sql.split(";")) if (!command.isBlank()) statement.execute(command);
+        }
     }
 
     private NotificationFanoutRequest insert(UUID tenant, UUID recipient) throws Exception {
