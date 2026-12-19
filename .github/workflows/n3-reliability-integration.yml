@@ -23,6 +23,7 @@ on:
       - "notification-persistence-jdbc/**"
       - "notification-adapter-quarkus/**"
       - "notification-adapter-quarkus-jdbc/**"
+      - "notification-adapter-numou-security/**"
       - "pom.xml"
       - ".github/workflows/n3-reliability-integration.yml"
 
@@ -59,6 +60,7 @@ jobs:
           cache-dependency-path: |
             numu/core/pom.xml
             numou-notification/pom.xml
+            numou-security/pom.xml
 
       - name: Check out Numou Security integration contracts
         uses: actions/checkout@v4
@@ -91,5 +93,6 @@ jobs:
             numou-notification/notification-persistence-jdbc/target/surefire-reports/**
             numou-notification/notification-adapter-quarkus/target/surefire-reports/**
             numou-notification/notification-adapter-quarkus-jdbc/target/surefire-reports/**
+            numou-notification/notification-adapter-numou-security/target/surefire-reports/**
           if-no-files-found: warn
           retention-days: 7
