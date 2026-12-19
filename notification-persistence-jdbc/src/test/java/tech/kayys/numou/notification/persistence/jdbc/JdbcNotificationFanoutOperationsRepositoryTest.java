@@ -68,7 +68,7 @@ class JdbcNotificationFanoutOperationsRepositoryTest {
     void replayIsAtomicIdempotentAndPreservesRouteSnapshot() throws Exception {
         UUID tenant = UUID.randomUUID(), actor = UUID.randomUUID(), operation = UUID.randomUUID();
         var row = insertDead(tenant, UUID.randomUUID(), UUID.randomUUID());
-        var command = new ReplayCommand(tenant, row.requestId(), operation, actor, "approved after investigation", now);
+        var command = new ReplayCommand(tenant, row.requestId(), operation, actor, "approved after investigation");
 
         var first = repository.replay(command);
         assertFalse(first.alreadyApplied());
@@ -99,9 +99,9 @@ class JdbcNotificationFanoutOperationsRepositoryTest {
         UUID tenant = UUID.randomUUID(), actor = UUID.randomUUID(), operation = UUID.randomUUID();
         var first = insertDead(tenant, UUID.randomUUID(), UUID.randomUUID());
         var second = insertDead(tenant, UUID.randomUUID(), UUID.randomUUID());
-        repository.replay(new ReplayCommand(tenant, first.requestId(), operation, actor, "approved", now));
+        repository.replay(new ReplayCommand(tenant, first.requestId(), operation, actor, "approved"));
         assertThrows(NotificationFanoutOperationsService.NotificationReplayIdempotencyConflictException.class,
-                () -> repository.replay(new ReplayCommand(tenant, second.requestId(), operation, actor, "approved", now)));
+                () -> repository.replay(new ReplayCommand(tenant, second.requestId(), operation, actor, "approved")));
     }
 
     @Test
@@ -112,7 +112,7 @@ class JdbcNotificationFanoutOperationsRepositoryTest {
             statement.execute("DROP TABLE notification_fanout_replay_audit");
         }
         assertThrows(IllegalStateException.class, () -> repository.replay(
-                new ReplayCommand(tenant, row.requestId(), UUID.randomUUID(), UUID.randomUUID(), "approved", now)));
+                new ReplayCommand(tenant, row.requestId(), UUID.randomUUID(), UUID.randomUUID(), "approved")));
         try (var connection = dataSource.getConnection();
              var statement = connection.prepareStatement("SELECT status FROM notification_fanout_request WHERE tenant_id = ? AND id = ?")) {
             statement.setObject(1, tenant);
