@@ -34,6 +34,7 @@ public final class JdbcNotificationFanoutOperationsRepository implements Notific
     @Override
     public DeadLetterPage listDeadLetters(UUID tenantId, Cursor cursor, int limit) {
         Objects.requireNonNull(tenantId, "tenantId is required");
+        if (cursor != null && !tenantId.equals(cursor.tenantId())) throw new IllegalArgumentException("cursor tenant does not match query tenant");
         if (limit < 1 || limit > 101) throw new IllegalArgumentException("limit must be 1..101");
         String sql = """
                 SELECT id, notification_id, status, attempt_count, created_at, next_attempt_at,
@@ -64,7 +65,7 @@ public final class JdbcNotificationFanoutOperationsRepository implements Notific
                 while (rows.next()) items.add(mapDeadLetter(rows));
             }
             Cursor next = items.size() == limit
-                    ? new Cursor(items.getLast().createdAt(), items.getLast().id()) : null;
+                    ? new Cursor(tenantId, items.getLast().createdAt(), items.getLast().id()) : null;
             return new DeadLetterPage(items, next);
         } catch (SQLException failure) {
             throw persistenceFailure("list notification fan-out dead letters", failure);
