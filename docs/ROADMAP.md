@@ -37,11 +37,12 @@
 - [x] Audit current dead-letter state, lease fencing, route snapshot, and host security context.
 - [x] Specify tenant-scoped dead-letter inspection and replay authorization contract.
 - [x] Specify append-only replay audit and same-transaction state/audit invariant.
-- [ ] Implement verified operator context and host-owned authorization port.
-- [ ] Implement metadata-only keyset-paginated dead-letter inspection.
-- [ ] Implement idempotent, tenant-scoped replay preserving the immutable route snapshot.
-- [ ] Persist replay audit atomically with the DEAD-to-PENDING transition.
-- [ ] Add application, PostgreSQL concurrency/rollback, and Quarkus authorization tests.
+- [x] Add framework-neutral verified operator-context and host-authorization ports (host implementations remain required).
+- [x] Implement tenant-bound, metadata-only keyset-paginated dead-letter repository queries.
+- [x] Implement tenant-scoped idempotent DEAD-to-PENDING replay preserving the immutable route snapshot.
+- [x] Persist append-only replay audit metadata atomically with the DEAD-to-PENDING transition.
+- [x] Add application authorization/cursor tests and PostgreSQL replay idempotency/concurrency/rollback tests (CI execution pending).
+- [ ] Add host-backed Quarkus authorization and HTTP endpoint composition; keep endpoints unavailable until verified host implementations are supplied.
 - [ ] Keep route re-evaluation deferred until partial delivery reconciliation exists.
 
 See N3 Reliability Integration, Durable Fan-out Design, and Fan-out Operator Operations.
