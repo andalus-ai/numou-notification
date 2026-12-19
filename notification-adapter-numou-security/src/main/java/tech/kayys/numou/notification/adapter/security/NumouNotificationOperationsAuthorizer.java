@@ -34,7 +34,7 @@ public class NumouNotificationOperationsAuthorizer implements NotificationOperat
 
     @Override
     public CompletionStage<Boolean> isAllowed(UUID tenantId, UUID principalId, String permission) {
-        final var verified;
+        tech.kayys.numou.security.application.context.SecurityContext verified;
         try {
             verified = currentSecurity.require();
         } catch (IllegalStateException noVerifiedRequestContext) {
