@@ -25,6 +25,8 @@ Build a reusable, provider-neutral notification capability for Numou products an
 - Keep business-event outbox separate from Notification's provider-specific delivery jobs.
 - Persist a durable fan-out request in the inbox/outbox transaction; it is an internal delivery-workflow record, not a second platform outbox.
 - Do not enable fan-out until a host-supplied deterministic route resolver exists. Never guess a default provider or select one based on iteration order.
+- The application route resolver contract accepts only tenant/recipient/notification identifiers and notification type; it does not expose notification body, title, tokens, or credentials to routing policy.
+- Route results carry a bounded policy version and at most 16 unique provider routes, explicitly ordered by priority then provider code. An empty result means policy successfully selected no routes; resolver failure must be thrown and retried, never converted to an empty result.
 - Fan-out delegates per-device job creation to the existing `NotificationDeliveryEnqueuer`; it must not duplicate delivery-job persistence logic.
 - Fan-out requests use bounded `FOR UPDATE SKIP LOCKED` claims, expiring leases, fresh fencing tokens, tenant-scoped transitions, bounded retries, and audited dead-letter replay.
 - Partial job creation must be safe: delivery-job enqueue remains idempotent by tenant, notification, device, and provider.
