@@ -36,12 +36,10 @@ public final class JdbcNotificationFanoutRequestRepository implements Notificati
                 + "ORDER BY next_attempt_at, created_at, id FOR UPDATE SKIP LOCKED LIMIT ?) "
                 + "UPDATE notification_fanout_request request SET status = 'IN_FLIGHT', "
                 + "attempt_count = request.attempt_count + 1, lease_token = ?, lease_until = ? "
-                + "FROM candidates WHERE request.id = candidates.id RETURNING " + COLUMNS.replaceAll("(?m)(?<![a-z_])", "");
-        // Explicitly qualify RETURNING columns to avoid ambiguity with the CTE.
-        sql = sql.substring(0, sql.indexOf(" RETURNING ")) + " RETURNING request.id, request.tenant_id, "
-                + "request.recipient_id, request.notification_id, request.status, request.attempt_count, "
-                + "request.created_at, request.next_attempt_at, request.lease_token, request.lease_until, "
-                + "request.policy_version, request.last_failure_code";
+                + "FROM candidates WHERE request.id = candidates.id "
+                + "RETURNING request.id, request.tenant_id, request.recipient_id, request.notification_id, "
+                + "request.status, request.attempt_count, request.created_at, request.next_attempt_at, "
+                + "request.lease_token, request.lease_until, request.policy_version, request.last_failure_code";
         try (Connection connection = dataSource.getConnection()) {
             boolean auto = connection.getAutoCommit();
             connection.setAutoCommit(false);
