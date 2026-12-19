@@ -23,7 +23,8 @@
 - [x] Add PostgreSQL tests for idempotent event creation and rollback on append failure.
 - [ ] Wire the host canonical appender bean and event registry; verify relay round-trip.
 - [x] Specify the durable fan-out request lifecycle, routing contract, lease/fencing rules, and recovery invariants.
-- [ ] Add a host-supplied deterministic route resolver; do not invent a default provider.
+- [x] Add the framework-neutral host-owned route-resolution port with bounded, deterministic route results.
+- [ ] Add and validate a production host route resolver; do not invent a default provider.
 - [ ] Persist fan-out intent atomically with inbox and Reliability outbox writes.
 - [ ] Implement recoverable fan-out worker reusing the existing delivery enqueuer.
 - [ ] Add PostgreSQL restart, multi-worker, partial-progress, stale-lease, tenant-isolation, and failure-injection tests.
