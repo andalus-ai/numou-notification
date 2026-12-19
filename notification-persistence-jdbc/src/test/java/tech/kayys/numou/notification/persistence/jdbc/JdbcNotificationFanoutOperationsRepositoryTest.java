@@ -14,6 +14,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -102,6 +104,27 @@ class JdbcNotificationFanoutOperationsRepositoryTest {
         repository.replay(new ReplayCommand(tenant, first.requestId(), operation, actor, "approved"));
         assertThrows(NotificationFanoutOperationsService.NotificationReplayIdempotencyConflictException.class,
                 () -> repository.replay(new ReplayCommand(tenant, second.requestId(), operation, actor, "approved")));
+    }
+
+    @Test
+    void concurrentDuplicateReplayProducesOneTransitionAndOneAudit() throws Exception {
+        UUID tenant = UUID.randomUUID(), actor = UUID.randomUUID(), operation = UUID.randomUUID();
+        var row = insertDead(tenant, UUID.randomUUID(), UUID.randomUUID());
+        var command = new ReplayCommand(tenant, row.requestId(), operation, actor, "approved once");
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> { ready.countDown(); start.await(); return repository.replay(command); });
+            var second = executor.submit(() -> { ready.countDown(); start.await(); return repository.replay(command); });
+            ready.await();
+            start.countDown();
+            var a = first.get();
+            var b = second.get();
+            assertEquals(row.requestId(), a.requestId());
+            assertEquals(row.requestId(), b.requestId());
+            assertNotEquals(a.alreadyApplied(), b.alreadyApplied());
+        }
+        assertEquals(1, countAudit(tenant, operation));
     }
 
     @Test
