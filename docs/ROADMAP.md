@@ -24,10 +24,15 @@
 - [ ] Wire the host canonical appender bean and event registry; verify relay round-trip.
 - [x] Specify the durable fan-out request lifecycle, routing contract, lease/fencing rules, and recovery invariants.
 - [x] Add the framework-neutral host-owned route-resolution port with bounded, deterministic route results.
+- [x] Add fan-out request domain state and application persistence port.
+- [x] Add PostgreSQL fan-out request table with tenant/recipient foreign-key scope and due/expired-lease indexes.
+- [x] Insert one fan-out request in the same JDBC transaction as a newly inserted inbox row and Reliability outbox event.
+- [x] Add bounded PostgreSQL SKIP LOCKED claims, expiring leases, and tenant/token-fenced complete/retry/dead transitions.
+- [x] Expose the fan-out repository through Quarkus JDBC composition.
+- [x] Add Testcontainers coverage for concurrent claims, lease recovery, fencing, retry timing, and dead-letter terminal state (CI execution pending).
 - [ ] Add and validate a production host route resolver; do not invent a default provider.
-- [ ] Persist fan-out intent atomically with inbox and Reliability outbox writes.
 - [ ] Implement recoverable fan-out worker reusing the existing delivery enqueuer.
-- [ ] Add PostgreSQL restart, multi-worker, partial-progress, stale-lease, tenant-isolation, and failure-injection tests.
+- [ ] Add end-to-end partial-progress, resolver-failure, empty-route, tenant-isolation, and restart recovery tests.
 - [ ] Add dead-letter inspection and audited, idempotent replay for fan-out requests and delivery jobs.
 
 See [N3 Reliability Integration](RELIABILITY-INTEGRATION.md) and [Durable Fan-out Design](FANOUT-DELIVERY-DESIGN.md).
