@@ -98,13 +98,12 @@ public final class JdbcNotificationFanoutOperationsRepository implements Notific
 
                 try (PreparedStatement update = connection.prepareStatement("""
                         UPDATE notification_fanout_request
-                        SET status = 'PENDING', attempt_count = 0, next_attempt_at = ?,
+                        SET status = 'PENDING', attempt_count = 0, next_attempt_at = CURRENT_TIMESTAMP,
                             lease_token = NULL, lease_until = NULL, last_failure_code = ''
                         WHERE tenant_id = ? AND id = ? AND status = 'DEAD'
                         """)) {
-                    update.setTimestamp(1, Timestamp.from(command.occurredAt()));
-                    update.setObject(2, command.tenantId());
-                    update.setObject(3, command.requestId());
+                    update.setObject(1, command.tenantId());
+                    update.setObject(2, command.requestId());
                     if (update.executeUpdate() != 1) {
                         connection.rollback();
                         throw new NotificationFanoutOperationsService.NotificationFanoutNotFoundException();
@@ -116,7 +115,7 @@ public final class JdbcNotificationFanoutOperationsRepository implements Notific
                             (id, tenant_id, request_id, operation_id, actor_id, action, reason,
                              previous_attempt_count, previous_failure_code, previous_route_resolved,
                              previous_policy_version, created_at)
-                        VALUES (?, ?, ?, ?, ?, 'REPLAY_PRESERVE_ROUTE', ?, ?, ?, ?, ?, ?)
+                        VALUES (?, ?, ?, ?, ?, 'REPLAY_PRESERVE_ROUTE', ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
                         ON CONFLICT (tenant_id, operation_id) DO NOTHING
                         """)) {
                     audit.setObject(1, UUID.randomUUID());
@@ -129,7 +128,6 @@ public final class JdbcNotificationFanoutOperationsRepository implements Notific
                     audit.setString(8, previous.failureCode());
                     audit.setBoolean(9, previous.routeResolved());
                     audit.setString(10, previous.policyVersion());
-                    audit.setTimestamp(11, Timestamp.from(command.occurredAt()));
                     if (audit.executeUpdate() != 1) {
                         connection.rollback();
                         throw new NotificationFanoutOperationsService.NotificationReplayIdempotencyConflictException();
