@@ -36,12 +36,19 @@ public final class JdbcNotificationFanoutOperationsRepository implements Notific
         Objects.requireNonNull(tenantId, "tenantId is required");
         if (cursor != null && !tenantId.equals(cursor.tenantId())) throw new IllegalArgumentException("cursor tenant does not match query tenant");
         if (limit < 1 || limit > 101) throw new IllegalArgumentException("limit must be 1..101");
-        String sql = """
+        String sql = cursor == null ? """
                 SELECT id, notification_id, status, attempt_count, created_at, next_attempt_at,
                        last_failure_code, route_resolved, policy_version, resolved_provider_codes
                 FROM notification_fanout_request
                 WHERE tenant_id = ? AND status = 'DEAD'
-                  AND (? IS NULL OR created_at < ? OR (created_at = ? AND id < ?))
+                ORDER BY created_at DESC, id DESC
+                LIMIT ?
+                """ : """
+                SELECT id, notification_id, status, attempt_count, created_at, next_attempt_at,
+                       last_failure_code, route_resolved, policy_version, resolved_provider_codes
+                FROM notification_fanout_request
+                WHERE tenant_id = ? AND status = 'DEAD'
+                  AND (created_at < ? OR (created_at = ? AND id < ?))
                 ORDER BY created_at DESC, id DESC
                 LIMIT ?
                 """;
@@ -49,17 +56,13 @@ public final class JdbcNotificationFanoutOperationsRepository implements Notific
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setObject(1, tenantId);
             if (cursor == null) {
-                statement.setNull(2, Types.TIMESTAMP_WITH_TIMEZONE);
-                statement.setNull(3, Types.TIMESTAMP_WITH_TIMEZONE);
-                statement.setNull(4, Types.TIMESTAMP_WITH_TIMEZONE);
-                statement.setNull(5, Types.OTHER);
+                statement.setInt(2, limit);
             } else {
                 statement.setTimestamp(2, Timestamp.from(cursor.createdAt()));
                 statement.setTimestamp(3, Timestamp.from(cursor.createdAt()));
-                statement.setTimestamp(4, Timestamp.from(cursor.createdAt()));
-                statement.setObject(5, cursor.id());
+                statement.setObject(4, cursor.id());
+                statement.setInt(5, limit);
             }
-            statement.setInt(6, limit);
             List<DeadLetter> items = new ArrayList<>();
             try (ResultSet rows = statement.executeQuery()) {
                 while (rows.next()) items.add(mapDeadLetter(rows));
