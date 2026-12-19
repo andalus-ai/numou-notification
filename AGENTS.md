@@ -19,18 +19,18 @@ Build a reusable, provider-neutral notification capability for Numou products an
 - Audit Quarkus 4 compatibility before changing APIs. Do not mix `javax.*` and `jakarta.*`.
 - Never claim build/test success unless executed and observed.
 
-## Reliability invariants
+## Reliability and fan-out invariants
 - Inbox creation appends `notification.created` through Numou Reliability's `JdbcOutboxAppendPort` on the exact same JDBC connection and transaction.
-- Host supplies the canonical appender bean, event registry entry, and shared `platform_outbox` migration.
-- Keep business-event outbox separate from Notification's provider-specific delivery jobs.
-- Persist a durable fan-out request in the inbox/outbox transaction; it is an internal delivery-workflow record, not a second platform outbox.
-- Do not enable fan-out until a host-supplied deterministic route resolver exists. Never guess a default provider or select one based on iteration order.
-- The application route resolver contract accepts only tenant/recipient/notification identifiers and notification type; it does not expose notification body, title, tokens, or credentials to routing policy.
-- Route results carry a bounded policy version and at most 16 unique provider routes, explicitly ordered by priority then provider code. An empty result means policy successfully selected no routes; resolver failure must be thrown and retried, never converted to an empty result.
-- Fan-out delegates per-device job creation to the existing `NotificationDeliveryEnqueuer`; it must not duplicate delivery-job persistence logic.
-- Fan-out requests use bounded `FOR UPDATE SKIP LOCKED` claims, expiring leases, fresh fencing tokens, tenant-scoped transitions, bounded retries, and audited dead-letter replay.
-- Partial job creation must be safe: delivery-job enqueue remains idempotent by tenant, notification, device, and provider.
-- Changing routing policy/re-resolving routes must be explicit and versioned; preserve provider affinity on already-created delivery jobs.
+- The durable fan-out request is inserted in that same transaction, only when the inbox insert wins. It is an internal delivery-workflow record, not a second platform outbox.
+- Host supplies the canonical appender bean, event registry entry, shared `platform_outbox` migration, route resolver, configured provider-code set, and scheduler invocation.
+- Do not guess a default provider or select one based on adapter registration order.
+- The application route resolver receives only tenant/recipient/notification identifiers and notification type; it does not receive notification body/title, tokens, or credentials.
+- Route results carry a bounded policy version and at most 16 unique provider routes, ordered by priority then provider code. An explicit empty result means policy successfully selected no routes; resolver failure must be thrown and retried.
+- Persist the exact route snapshot and policy version under the current lease **before** creating any provider jobs. Retries must reuse that snapshot and must not silently re-resolve changed policy after partial progress.
+- Route snapshots are immutable during normal retry. Any future policy re-evaluation/replay must be an explicit, audited operation.
+- Fan-out delegates per-device job creation to the existing `NotificationDeliveryEnqueuer`; it must not duplicate delivery-job persistence or send provider traffic.
+- Fan-out requests use bounded `FOR UPDATE SKIP LOCKED` claims, expiring leases, fresh fencing tokens, tenant-scoped transitions, bounded retries, and safe failure codes.
+- Partial job creation is safe because delivery-job enqueue is idempotent by tenant, notification, device, and provider.
 - Never log notification content, device tokens, ciphertext, credentials, or raw provider exceptions.
 
 ## Push-token cryptography
@@ -42,7 +42,7 @@ Build a reusable, provider-neutral notification capability for Numou products an
 
 ## Tests and quality gates
 - Domain/application tests cover state transitions, idempotency, retry classification, and routing.
-- PostgreSQL Testcontainers cover tenant isolation, concurrent claims, fencing, rollback, restart recovery, partial fan-out progress, and key rotation.
+- PostgreSQL Testcontainers cover tenant isolation, concurrent claims, fencing, rollback, restart recovery, route-snapshot recovery, partial fan-out progress, and key rotation.
 - Docker-capable CI is required for integration suites.
 - Test Quarkus 4 startup and REST endpoints on Java 21.
 - Keep one cohesive PR per milestone.
