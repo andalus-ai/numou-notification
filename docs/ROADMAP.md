@@ -53,7 +53,8 @@ See N3 Reliability Integration, Durable Fan-out Design, and Fan-out Operator Ope
 - [x] Document safe KMS-backed key rotation.
 - [x] Add initial bounded JDBC ciphertext rotator using row locks, owner-scoped conditional updates, dry-run counts, and restart-by-rescan behavior.
 - [x] Add PostgreSQL Testcontainers coverage for bounded batches, dry-run non-mutation, successful key change, idempotent reruns, and missing-key rollback (CI execution pending).
-- [ ] Add multi-worker/concurrent-refresh tests, persistent quarantine, operator audit, scheduler wiring, and remote-KMS-safe transaction handling.
+- [x] Add a PostgreSQL Testcontainers test for concurrent workers claiming disjoint batches (CI execution pending).
+- [ ] Add concurrent-refresh race coverage, persistent quarantine, operator audit, scheduler wiring, and remote-KMS-safe transaction handling.
 - [ ] Verify tenant isolation and encrypted-token access through PostgreSQL tests.
 - [ ] Complete provider-credential rotation, redaction, and administrative audit.
 - [x] Strengthen the operational key-rotation contract and document backup/PITR retirement gates.
