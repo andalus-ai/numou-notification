@@ -18,6 +18,11 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -117,6 +122,60 @@ class JdbcPushTokenCiphertextRotatorTest {
         assertFalse(failure.getMessage().contains("never-log-this-token"));
         assertEquals(before, ciphertext(device.id()));
         assertEquals("key-v1", keyId(device.id()));
+    }
+
+
+    @Test
+    void concurrentWorkersRotateDisjointRowsAndEventuallyDrainCandidates() throws Exception {
+        UUID tenant = UUID.randomUUID();
+        UUID recipient = UUID.randomUUID();
+        for (int i = 0; i < 24; i++) {
+            devices.registerOrRefresh(device(tenant, recipient, "concurrent-token-" + i, i + 1));
+        }
+        keys.activate("key-v2");
+
+        JdbcPushTokenCiphertextRotator rotator =
+                new JdbcPushTokenCiphertextRotator(dataSource, protector, keys);
+        AtomicInteger totalRotated = new AtomicInteger();
+        ExecutorService workers = Executors.newFixedThreadPool(4);
+        try {
+            java.util.List<Future<?>> futures = new java.util.ArrayList<>();
+            for (int worker = 0; worker < 4; worker++) {
+                futures.add(workers.submit(() -> {
+                    int idlePasses = 0;
+                    while (idlePasses < 100) {
+                        var result = rotator.rotateBatch(3, false);
+                        totalRotated.addAndGet(result.rotatedRows());
+                        if (result.complete()) return;
+                        if (result.rotatedRows() == 0) {
+                            idlePasses++;
+                            try {
+                                Thread.sleep(10);
+                            } catch (InterruptedException interrupted) {
+                                Thread.currentThread().interrupt();
+                                throw new IllegalStateException("rotation worker interrupted");
+                            }
+                        } else {
+                            idlePasses = 0;
+                        }
+                    }
+                    throw new IllegalStateException("rotation workers did not drain candidates");
+                }));
+            }
+            for (Future<?> future : futures) future.get(30, TimeUnit.SECONDS);
+        } finally {
+            workers.shutdownNow();
+        }
+
+        assertEquals(24, totalRotated.get());
+        assertEquals(0, rotator.rotateBatch(10, false).eligibleRowsRemaining());
+        try (var connection = dataSource.getConnection();
+             var statement = connection.createStatement();
+             var rows = statement.executeQuery(
+                     "SELECT COUNT(*) FROM notification_push_device WHERE provider_token_key_id <> 'key-v2'")) {
+            assertTrue(rows.next());
+            assertEquals(0, rows.getInt(1));
+        }
     }
 
     private PushDevice device(UUID tenant, UUID recipient, String token, int seconds) {
