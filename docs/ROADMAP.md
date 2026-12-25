@@ -51,9 +51,11 @@ See N3 Reliability Integration, Durable Fan-out Design, and Fan-out Operator Ope
 - [x] Verify tenant/principal propagation and tenant-scoped persistence.
 - [x] AES-GCM push-token protection with owner-bound AAD and versioned key IDs.
 - [x] Document safe KMS-backed key rotation.
-- [ ] Implement bounded ciphertext key-rotation worker.
+- [ ] Implement bounded ciphertext key-rotation worker per [Push-token ciphertext key rotation](PUSH-TOKEN-KEY-ROTATION.md).
+- [ ] Add conditional-update, restart, dry-run, concurrency, and quarantine tests for ciphertext rotation.
 - [ ] Verify tenant isolation and encrypted-token access through PostgreSQL tests.
 - [ ] Complete provider-credential rotation, redaction, and administrative audit.
+- [x] Strengthen the operational key-rotation contract and document backup/PITR retirement gates.
 
 ## N5 — Persistent inbox
 - [ ] Inbox listing, pagination, unread count, and filters.
