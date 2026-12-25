@@ -6,7 +6,7 @@ Push tokens use AES-GCM ciphertext, a per-row key identifier, and authenticated 
 
 `LegacyPushTokenMigrator` migrates plaintext legacy rows into encrypted storage. It is **not** a ciphertext key-rotation worker. Changing the active key only affects new registrations and refreshes; existing ciphertext remains encrypted under its recorded key.
 
-Until the dedicated worker described below is implemented and tested, retain every historical key referenced by stored rows. Never revoke an old key merely because the active key changed.
+`JdbcPushTokenCiphertextRotator` now provides a first bounded JDBC implementation. It processes one batch per invocation, uses PostgreSQL `FOR UPDATE SKIP LOCKED`, conditionally updates against the observed owner/key/ciphertext, and resumes by selecting rows still using a non-active key. Its current implementation performs cryptography while holding the batch transaction because the existing `PushTokenKeyProvider` exposes local `SecretKey` material; this must be revisited before adopting a remote KMS API. It fails closed and rolls back the batch on missing keys or authentication errors. Persistent quarantine, operator audit, scheduler wiring, multi-worker verification, and backup/PITR retirement evidence are not implemented yet. Retain every historical key referenced by stored rows.
 
 ## Rotation invariants
 
@@ -29,7 +29,7 @@ Until the dedicated worker described below is implemented and tested, retain eve
 
 ## Worker contract
 
-The future application use case should be framework-neutral and expose bounded batch execution. Suggested ports:
+The current implementation lives in the JDBC adapter as `JdbcPushTokenCiphertextRotator`. It is an adapter-level maintenance primitive, not yet a framework-neutral application use case. The intended future application boundary remains:
 
 - `PushTokenKeyProvider`: resolve key handles by opaque key ID; prefer KMS operations or narrowly scoped key handles over exposing raw key bytes.
 - `PushTokenRotationRepository`: fetch bounded candidate snapshots and conditionally replace a snapshot.
@@ -39,10 +39,10 @@ The future application use case should be framework-neutral and expose bounded b
 ### Bounded processing
 
 - Require positive, validated limits for batch size, rows per invocation, concurrency, and retry count.
-- Use deterministic keyset pagination; do not use OFFSET pagination.
-- A batch size of at most 1,000 is a safe initial ceiling, subject to load testing and configuration validation.
-- Do not hold database transactions open across remote KMS calls. Read a versioned candidate, perform cryptography, then conditionally update in a short transaction.
-- A zero-row conditional update means the row changed or was deleted concurrently; count it as skipped and continue.
+- The current implementation processes one bounded batch per invocation (maximum 1,000 rows) and orders candidates by `created_at, id`. Remaining non-active-key rows form the restart cursor; keyset pagination can be introduced if a future worker needs a multi-page invocation.
+- PostgreSQL `FOR UPDATE SKIP LOCKED` lets concurrent workers claim disjoint rows.
+- The current provider returns local `SecretKey` handles, so cryptography occurs inside the batch transaction. If the provider changes to remote KMS operations, move remote calls outside long-lived transactions and use compare-and-set updates.
+- Conditional updates include row ID, tenant, recipient, observed key ID, and observed ciphertext. A mismatch fails and rolls back the batch.
 - A row already using the active key must not be rewritten.
 - Dry-run may count eligible rows but must not decrypt, mutate, or expose token material.
 - Restart recovery is query-based: remaining rows with non-active key IDs are the durable work queue.
@@ -51,10 +51,10 @@ The future application use case should be framework-neutral and expose bounded b
 
 | Failure | Required behavior |
 |---|---|
-| Missing/unknown historical key | Stop or quarantine with a safe reason; retain ciphertext |
-| GCM authentication failure | Quarantine; never rewrite ciphertext |
+| Missing/unknown historical key | Current implementation rolls back the whole batch with a safe error; persistent quarantine is pending |
+| GCM authentication failure | Current implementation rolls back the whole batch; persistent quarantine is pending |
 | KMS timeout/throttling | Bounded retry with jitter |
-| Concurrent token refresh | Conditional update loses; count skipped |
+| Concurrent token refresh | Row lock plus conditional update prevents stale overwrite; mismatch rolls back batch |
 | Device deleted during processing | Conditional update affects zero rows; count skipped |
 | Invalid envelope/version | Quarantine with safe reason code |
 | Worker restart | Resume from rows still using non-active keys |
@@ -88,11 +88,11 @@ A zero count in the primary live table alone is not sufficient.
 - Wrong tenant/recipient and tampered ciphertext fail authentication.
 - Fresh nonce per encryption.
 - Rotation changes key ID and ciphertext but preserves ownership, fingerprint, and lifecycle fields.
-- Concurrent refresh is never overwritten.
-- Concurrent workers cannot corrupt a row.
-- Batch and per-run limits are enforced.
-- Restart resumes remaining rows.
-- Missing keys and authentication failures retain ciphertext and produce safe outcomes.
+- Concurrent refresh is never overwritten (integration test pending).
+- Concurrent workers cannot corrupt a row (integration test pending).
+- Batch size is capped at 1,000 and one invocation handles one batch.
+- Restart resumes remaining rows through subsequent invocations.
+- Missing keys and authentication failures roll back the batch and retain ciphertext; persistent quarantine tests remain pending.
 - Transient KMS failures retry within bounds.
 - Dry-run performs no writes.
 - PostgreSQL tests prove tenant isolation, conditional-update behavior, rollback, and concurrent execution.
