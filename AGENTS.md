@@ -51,6 +51,8 @@ Build a reusable, provider-neutral notification capability for Numou products an
 - Production keys belong in host KMS/secret manager; never store key bytes in source, database, logs, or exceptions.
 - Active-key switch alone is not key rotation; require bounded ciphertext re-encryption and backup/PITR retirement gates.
 - Existing LegacyPushTokenMigrator handles plaintext legacy rows only, not ciphertext rotation.
+- JdbcPushTokenCiphertextRotator handles bounded ciphertext re-encryption in PostgreSQL batches; it must preserve owner-bound AAD, use SKIP LOCKED and conditional updates, and never retire historical keys without backup/PITR gates.
+- The initial JDBC rotator performs cryptography inside its bounded transaction because the current key-provider SPI returns local SecretKey handles; revisit this boundary before introducing remote KMS calls.
 
 ## Tests and quality gates
 - Domain/application tests cover state transitions, idempotency, retry classification, and routing.
