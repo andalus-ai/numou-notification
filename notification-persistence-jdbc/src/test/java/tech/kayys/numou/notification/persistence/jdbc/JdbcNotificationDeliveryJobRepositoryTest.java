@@ -211,7 +211,8 @@ class JdbcNotificationDeliveryJobRepositoryTest {
                 "V4__notification_push_token_encryption.sql",
                 "V5__notification_push_token_migration_audit.sql",
                 "V6__social_graph_delivery_suppression.sql",
-                "V7__notification_fanout_requests.sql")) {
+                "V7__notification_fanout_requests.sql",
+                "V8__notification_fanout_route_snapshot.sql")) {
             String sql;
             try (var stream = JdbcNotificationDeliveryJobRepositoryTest.class
                     .getResourceAsStream("/db/migration/" + migration)) {

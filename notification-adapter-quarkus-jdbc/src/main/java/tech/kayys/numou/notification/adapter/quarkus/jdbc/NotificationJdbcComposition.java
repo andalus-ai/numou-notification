@@ -4,6 +4,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Produces;
 import tech.kayys.numou.notification.application.port.PushDeviceRepository;
 import tech.kayys.numou.notification.application.port.NotificationFanoutRequestRepository;
+import tech.kayys.numou.notification.application.port.NotificationFanoutOperationsRepository;
 import tech.kayys.numou.notification.application.port.NotificationRepository;
 import tech.kayys.numou.notification.application.port.PushTokenProtector;
 import tech.kayys.numou.notification.persistence.jdbc.AesGcmPushTokenProtector;
@@ -11,13 +12,14 @@ import tech.kayys.numou.notification.persistence.jdbc.JdbcPushDeviceRepository;
 import tech.kayys.numou.notification.persistence.jdbc.PushTokenKeyProvider;
 import tech.kayys.numou.notification.persistence.jdbc.JdbcNotificationRepository;
 import tech.kayys.numou.notification.persistence.jdbc.JdbcNotificationFanoutRequestRepository;
+import tech.kayys.numou.notification.persistence.jdbc.JdbcNotificationFanoutOperationsRepository;
 import tech.kayys.numou.reliability.spi.port.JdbcOutboxAppendPort;
 
 import javax.sql.DataSource;
 import java.util.Objects;
 
 /**
- * Production CDI composition for encrypted push-device persistence.
+ * Production CDI composition for encrypted push-device and durable fan-out persistence.
  *
  * <p>The host owns the DataSource and key lifecycle. In particular, this
  * adapter intentionally has no default or development key provider.
@@ -37,6 +39,13 @@ public class NotificationJdbcComposition {
     @ApplicationScoped
     public NotificationFanoutRequestRepository notificationFanoutRequestRepository(DataSource dataSource) {
         return new JdbcNotificationFanoutRequestRepository(
+                Objects.requireNonNull(dataSource, "host DataSource is required"));
+    }
+
+    @Produces
+    @ApplicationScoped
+    public NotificationFanoutOperationsRepository notificationFanoutOperationsRepository(DataSource dataSource) {
+        return new JdbcNotificationFanoutOperationsRepository(
                 Objects.requireNonNull(dataSource, "host DataSource is required"));
     }
 

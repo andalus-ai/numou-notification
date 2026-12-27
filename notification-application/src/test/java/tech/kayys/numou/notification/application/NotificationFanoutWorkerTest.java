@@ -16,7 +16,7 @@ class NotificationFanoutWorkerTest {
     private static final Instant NOW = Instant.parse("2026-12-01T00:00:00Z");
 
     @Test
-    void enqueuesJobsForEveryExplicitConfiguredRouteAndCompletes() {
+    void enqueuesEveryExplicitRouteAndCompletesWithPersistedSnapshot() {
         Fixture f = new Fixture();
         var result = f.worker(request -> new NotificationDeliveryRouteResolver.Resolution("tenant-policy-v4", List.of(
                 new NotificationDeliveryRouteResolver.Route("FCM", 1),
@@ -24,8 +24,9 @@ class NotificationFanoutWorkerTest {
 
         assertEquals(new NotificationFanoutWorker.BatchResult(1, 1, 0, 0, 0), result);
         assertEquals(Set.of("FCM", "APNS"), f.jobs.stored.stream().map(NotificationDeliveryJob::provider).collect(java.util.stream.Collectors.toSet()));
+        assertTrue(f.requests.current.routeResolved());
+        assertEquals(List.of("FCM", "APNS"), f.requests.current.resolvedProviderCodes());
         assertEquals(NotificationFanoutRequest.Status.COMPLETED, f.requests.current.status());
-        assertEquals("tenant-policy-v4", f.requests.current.policyVersion());
     }
 
     @Test
@@ -36,17 +37,19 @@ class NotificationFanoutWorkerTest {
 
         assertEquals(1, result.completed());
         assertTrue(f.jobs.stored.isEmpty());
-        assertEquals(NotificationFanoutRequest.Status.COMPLETED, f.requests.current.status());
+        assertTrue(f.requests.current.routeResolved());
+        assertTrue(f.requests.current.resolvedProviderCodes().isEmpty());
     }
 
     @Test
-    void resolverFailureSchedulesSafeRetryAndDoesNotCreateJobs() {
+    void resolverFailureSchedulesRetryWithoutPersistingAnEmptyDecision() {
         Fixture f = new Fixture();
         var result = f.worker(request -> { throw new IllegalStateException("secret provider/policy details"); },
                 Set.of("FCM")).processBatch();
 
         assertEquals(1, result.retrying());
         assertEquals("route_resolution_failed", f.requests.current.lastFailureCode());
+        assertFalse(f.requests.current.routeResolved());
         assertTrue(f.jobs.stored.isEmpty());
     }
 
@@ -63,18 +66,28 @@ class NotificationFanoutWorkerTest {
     }
 
     @Test
-    void partialEnqueueFailureIsRetryableAndExistingJobsRemainIdempotent() {
+    void partialEnqueueRetryReusesPersistedRoutesInsteadOfReevaluatingPolicy() {
         Fixture f = new Fixture();
         f.jobs.failOnceForProvider = "APNS";
-        var resolver = (NotificationDeliveryRouteResolver) request ->
-                new NotificationDeliveryRouteResolver.Resolution("policy-v1", List.of(
-                        new NotificationDeliveryRouteResolver.Route("FCM", 1),
-                        new NotificationDeliveryRouteResolver.Route("APNS", 2)));
-        var first = f.worker(resolver, Set.of("FCM", "APNS")).processBatch();
+        int[] resolverCalls = {0};
+        var worker = f.worker(request -> {
+            resolverCalls[0]++;
+            return new NotificationDeliveryRouteResolver.Resolution("policy-v1", List.of(
+                    new NotificationDeliveryRouteResolver.Route("FCM", 1),
+                    new NotificationDeliveryRouteResolver.Route("APNS", 2)));
+        }, Set.of("FCM", "APNS"));
 
-        assertEquals(1, first.retrying());
+        assertEquals(1, worker.processBatch().retrying());
+        assertEquals(List.of("FCM", "APNS"), f.requests.current.resolvedProviderCodes());
         assertEquals(1, f.jobs.stored.size());
-        assertEquals("delivery_job_enqueue_failed", f.requests.current.lastFailureCode());
+
+        f.requests.makeRetryDue();
+        // A changed host policy must not alter a request after the original route snapshot was committed.
+        assertEquals(1, worker.processBatch().completed());
+        assertEquals(1, resolverCalls[0]);
+        assertEquals(Set.of("FCM", "APNS"), f.jobs.stored.stream()
+                .map(NotificationDeliveryJob::provider).collect(java.util.stream.Collectors.toSet()));
+        assertEquals(2, f.jobs.stored.size());
     }
 
     private static final class Fixture {
@@ -134,34 +147,53 @@ class NotificationFanoutWorkerTest {
     private static final class MemoryRequests implements NotificationFanoutRequestRepository {
         NotificationFanoutRequest current;
         MemoryRequests(NotificationFanoutRequest request) { current = request; }
+        void makeRetryDue() {
+            current = new NotificationFanoutRequest(current.id(), current.tenantId(), current.recipientId(),
+                    current.notificationId(), NotificationFanoutRequest.Status.RETRY_WAIT, current.attemptCount(),
+                    current.createdAt(), NOW, null, null, current.policyVersion(), current.resolvedProviderCodes(),
+                    current.routeResolved(), current.lastFailureCode());
+        }
         public List<NotificationFanoutRequest> claimDue(Instant now, Instant expiry, int limit, UUID token) {
             if (current.status() != NotificationFanoutRequest.Status.PENDING
                     && !(current.status() == NotificationFanoutRequest.Status.RETRY_WAIT && !current.nextAttemptAt().isAfter(now)))
                 return List.of();
             current = new NotificationFanoutRequest(current.id(), current.tenantId(), current.recipientId(),
                     current.notificationId(), NotificationFanoutRequest.Status.IN_FLIGHT, current.attemptCount() + 1,
-                    current.createdAt(), current.nextAttemptAt(), token, expiry, current.policyVersion(), current.lastFailureCode());
+                    current.createdAt(), current.nextAttemptAt(), token, expiry, current.policyVersion(),
+                    current.resolvedProviderCodes(), current.routeResolved(), current.lastFailureCode());
             return List.of(current);
+        }
+        public Optional<NotificationFanoutRequest> markResolved(UUID tenant, UUID id, UUID token,
+                String version, List<String> codes) {
+            if (!owns(tenant, id, token) || current.routeResolved()) return Optional.empty();
+            current = new NotificationFanoutRequest(current.id(), current.tenantId(), current.recipientId(),
+                    current.notificationId(), current.status(), current.attemptCount(), current.createdAt(),
+                    current.nextAttemptAt(), current.leaseToken(), current.leaseUntil(), version, codes, true,
+                    current.lastFailureCode());
+            return Optional.of(current);
         }
         public Optional<NotificationFanoutRequest> markCompleted(UUID tenant, UUID id, UUID token, String version) {
             if (!owns(tenant, id, token)) return Optional.empty();
             current = new NotificationFanoutRequest(current.id(), current.tenantId(), current.recipientId(),
                     current.notificationId(), NotificationFanoutRequest.Status.COMPLETED, current.attemptCount(),
-                    current.createdAt(), current.nextAttemptAt(), null, null, version, "");
+                    current.createdAt(), current.nextAttemptAt(), null, null, version, current.resolvedProviderCodes(),
+                    current.routeResolved(), "");
             return Optional.of(current);
         }
         public Optional<NotificationFanoutRequest> scheduleRetry(UUID tenant, UUID id, UUID token, Instant at, String code) {
             if (!owns(tenant, id, token)) return Optional.empty();
             current = new NotificationFanoutRequest(current.id(), current.tenantId(), current.recipientId(),
                     current.notificationId(), NotificationFanoutRequest.Status.RETRY_WAIT, current.attemptCount(),
-                    current.createdAt(), at, null, null, current.policyVersion(), code);
+                    current.createdAt(), at, null, null, current.policyVersion(), current.resolvedProviderCodes(),
+                    current.routeResolved(), code);
             return Optional.of(current);
         }
         public Optional<NotificationFanoutRequest> markDead(UUID tenant, UUID id, UUID token, String code) {
             if (!owns(tenant, id, token)) return Optional.empty();
             current = new NotificationFanoutRequest(current.id(), current.tenantId(), current.recipientId(),
                     current.notificationId(), NotificationFanoutRequest.Status.DEAD, current.attemptCount(),
-                    current.createdAt(), current.nextAttemptAt(), null, null, current.policyVersion(), code);
+                    current.createdAt(), current.nextAttemptAt(), null, null, current.policyVersion(),
+                    current.resolvedProviderCodes(), current.routeResolved(), code);
             return Optional.of(current);
         }
         private boolean owns(UUID tenant, UUID id, UUID token) {
