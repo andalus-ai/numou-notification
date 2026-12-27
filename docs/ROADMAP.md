@@ -66,20 +66,28 @@ See N3 Reliability Integration, Durable Fan-out Design, and Fan-out Operator Ope
 - [ ] Grouping and retention/expiry policy.
 - [ ] Realtime invalidation without replacing durable inbox state.
 
-## N6 — Provider SPI and channel adapters
-- [ ] Provider-neutral request/result contracts and capability discovery.
-- [ ] Optional FCM/APNs, email, SMS/WhatsApp, and realtime adapters.
-- [ ] Provider health, rate limits, idempotency, and circuit breaking.
-- [ ] Contract tests with deterministic fakes.
+## N6 — Channel and provider architecture
+- [x] Define channel/provider vocabulary, ownership, and dependency direction.
+- [x] Define capability-oriented provider descriptor and SPI responsibilities.
+- [x] Define channel-specific payload capability model without a lowest-common-denominator message.
+- [x] Define deterministic routing, immutable route snapshots, fallback constraints, and delivery/receipt semantics.
+- [x] Define authenticated webhook, privacy, security, and provider conformance requirements.
+- [ ] Translate the documented SPI into concrete domain/application contracts after source inventory.
+- [ ] Add provider registry/selection implementation and deterministic fake-provider conformance suite.
+- [ ] Add provider health, rate limits, idempotency handling, circuit breaking, and operational telemetry.
+- [ ] Implement optional in-app, push, email, SMS, business-messaging, realtime and voice adapters by validated use case.
+
+See [Channel and Provider Architecture](CHANNEL-PROVIDER-ARCHITECTURE.md).
 
 ## N7 — Preferences and templates
 - [ ] User/tenant/category/channel preferences and subscriptions.
 - [ ] Locale fallback, template versioning, preview, and variable validation.
-- [ ] Quiet hours, timezone-aware scheduling, and digest.
+- [ ] Quiet hours, timezone-aware scheduling, consent and suppression policy.
+- [ ] Digest and frequency-cap behavior with auditable exceptions.
 
 ## N8 — Scale and operations
 - [ ] Bounded fan-out, batching, and backpressure.
-- [ ] Priority queues and fallback policies.
+- [ ] Priority queues and policy-controlled fallback.
 - [ ] Metrics, tracing, health checks, and delivery analytics.
 - [ ] Load, failure-injection, and recovery tests.
 
@@ -88,3 +96,12 @@ See N3 Reliability Integration, Durable Fan-out Design, and Fan-out Operator Ope
 - [ ] Integration guide for Numou capabilities and standalone deployments.
 - [ ] Migration/operations runbooks.
 - [ ] CI release, dependency, and compatibility checks.
+
+## N10 — Optional Messaging integration
+- [x] Define Notification/Messaging ownership and non-ownership.
+- [x] Define the optional, one-way Messaging-to-Notification integration boundary.
+- [x] Define privacy-minimized event direction and independent receipt/state semantics.
+- [ ] Coordinate the stable event schema with the separately owned numou-messaging capability.
+- [ ] Add optional adapter and consumer-driven contract tests only after Messaging publishes its contract.
+
+See [Messaging Integration Contract](MESSAGING-INTEGRATION.md). Messaging is an independent capability; Notification must remain fully functional without it.
