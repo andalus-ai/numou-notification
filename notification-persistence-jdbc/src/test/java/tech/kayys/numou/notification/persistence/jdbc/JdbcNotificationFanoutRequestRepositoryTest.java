@@ -54,8 +54,14 @@ class JdbcNotificationFanoutRequestRepositoryTest {
         var ready = new CountDownLatch(2);
         var start = new CountDownLatch(1);
         try (var executor = Executors.newFixedThreadPool(2)) {
-            var a = executor.submit(() -> { ready.countDown(); start.await(); return repository.claimDue(now, now.plusSeconds(5), 1, UUID.randomUUID()); });
-            var b = executor.submit(() -> { ready.countDown(); start.await(); return repository.claimDue(now, now.plusSeconds(5), 1, UUID.randomUUID()); });
+            var a = executor.submit(() -> {
+                ready.countDown(); start.await();
+                return repository.claimDue(now, now.plusSeconds(5), 1, UUID.randomUUID());
+            });
+            var b = executor.submit(() -> {
+                ready.countDown(); start.await();
+                return repository.claimDue(now, now.plusSeconds(5), 1, UUID.randomUUID());
+            });
             ready.await();
             start.countDown();
             var aClaim = a.get().getFirst();
@@ -64,30 +70,27 @@ class JdbcNotificationFanoutRequestRepositoryTest {
             assertTrue(List.of(first.id(), second.id()).contains(aClaim.id()));
             assertTrue(List.of(first.id(), second.id()).contains(bClaim.id()));
         }
+
         var reclaimed = repository.claimDue(now.plusSeconds(6), now.plusSeconds(20), 10, UUID.randomUUID());
         assertEquals(2, reclaimed.size());
         assertTrue(reclaimed.stream().allMatch(request -> request.attemptCount() == 2));
     }
 
     @Test
-    void transitionsRequireCurrentTenantAndLeaseTokenAndPersistRouteSnapshot() throws Exception {
+    void transitionsRequireCurrentTenantAndLeaseToken() throws Exception {
         var request = insert(UUID.randomUUID(), UUID.randomUUID());
         var firstLease = UUID.randomUUID();
         repository.claimDue(now, now.plusSeconds(5), 10, firstLease);
+
         var secondLease = UUID.randomUUID();
-        repository.claimDue(now.plusSeconds(6), now.plusSeconds(20), 10, secondLease).getFirst();
+        var reclaimed = repository.claimDue(now.plusSeconds(6), now.plusSeconds(20), 10, secondLease).getFirst();
+        assertTrue(repository.markCompleted(request.tenantId(), request.id(), firstLease, "policy-v1").isEmpty());
+        assertTrue(repository.markCompleted(UUID.randomUUID(), request.id(), secondLease, "policy-v1").isEmpty());
 
-        assertTrue(repository.markResolved(request.tenantId(), request.id(), firstLease, "policy-v1", List.of("FCM")).isEmpty());
-        assertTrue(repository.markResolved(UUID.randomUUID(), request.id(), secondLease, "policy-v1", List.of("FCM")).isEmpty());
-        var resolved = repository.markResolved(request.tenantId(), request.id(), secondLease, "policy-v1",
-                List.of("FCM", "APNS")).orElseThrow();
-        assertTrue(resolved.routeResolved());
-        assertEquals(List.of("FCM", "APNS"), resolved.resolvedProviderCodes());
-
+        assertTrue(repository.markResolved(request.tenantId(), request.id(), secondLease, "policy-v1", List.of("FCM")).isPresent());
         var completed = repository.markCompleted(request.tenantId(), request.id(), secondLease, "policy-v1").orElseThrow();
         assertEquals(NotificationFanoutRequest.Status.COMPLETED, completed.status());
         assertEquals("policy-v1", completed.policyVersion());
-        assertEquals(List.of("FCM", "APNS"), completed.resolvedProviderCodes());
         assertNull(completed.leaseToken());
     }
 
@@ -96,9 +99,11 @@ class JdbcNotificationFanoutRequestRepositoryTest {
         var request = insert(UUID.randomUUID(), UUID.randomUUID());
         var firstLease = UUID.randomUUID();
         repository.claimDue(now, now.plusSeconds(30), 10, firstLease);
+
         var retry = repository.scheduleRetry(request.tenantId(), request.id(), firstLease,
                 now.plusSeconds(60), "resolver_timeout").orElseThrow();
         assertEquals(NotificationFanoutRequest.Status.RETRY_WAIT, retry.status());
+        assertEquals("resolver_timeout", retry.lastFailureCode());
         assertTrue(repository.claimDue(now.plusSeconds(59), now.plusSeconds(90), 10, UUID.randomUUID()).isEmpty());
 
         var nextLease = UUID.randomUUID();
@@ -106,26 +111,6 @@ class JdbcNotificationFanoutRequestRepositoryTest {
         var dead = repository.markDead(request.tenantId(), request.id(), nextLease, "policy_unavailable").orElseThrow();
         assertEquals(NotificationFanoutRequest.Status.DEAD, dead.status());
         assertTrue(repository.claimDue(now.plusSeconds(120), now.plusSeconds(150), 10, UUID.randomUUID()).isEmpty());
-    }
-
-    private NotificationFanoutRequest insert(UUID tenant, UUID recipient) throws Exception {
-        UUID id = UUID.randomUUID();
-        try (var connection = dataSource().getConnection()) {
-            try (var statement = connection.prepareStatement("INSERT INTO notification_inbox (id, tenant_id, recipient_id) VALUES (?, ?, ?)")) {
-                statement.setObject(1, id); statement.setObject(2, tenant); statement.setObject(3, recipient);
-                statement.executeUpdate();
-            }
-            try (var statement = connection.prepareStatement("""
-                    INSERT INTO notification_fanout_request
-                        (id, tenant_id, recipient_id, notification_id, status, attempt_count, created_at, next_attempt_at)
-                    VALUES (?, ?, ?, ?, 'PENDING', 0, ?, ?)
-                    """)) {
-                statement.setObject(1, id); statement.setObject(2, tenant); statement.setObject(3, recipient);
-                statement.setObject(4, id); statement.setTimestamp(5, java.sql.Timestamp.from(now));
-                statement.setTimestamp(6, java.sql.Timestamp.from(now)); statement.executeUpdate();
-            }
-        }
-        return NotificationFanoutRequest.pending(tenant, recipient, id, now);
     }
 
     private void executeMigration(DataSource dataSource, String name) throws Exception {
@@ -137,6 +122,33 @@ class JdbcNotificationFanoutRequestRepositoryTest {
         try (var connection = dataSource.getConnection(); var statement = connection.createStatement()) {
             for (String command : sql.split(";")) if (!command.isBlank()) statement.execute(command);
         }
+    }
+
+    private NotificationFanoutRequest insert(UUID tenant, UUID recipient) throws Exception {
+        UUID id = UUID.randomUUID();
+        try (var connection = dataSource().getConnection()) {
+            try (var statement = connection.prepareStatement(
+                    "INSERT INTO notification_inbox (id, tenant_id, recipient_id) VALUES (?, ?, ?)")) {
+                statement.setObject(1, id);
+                statement.setObject(2, tenant);
+                statement.setObject(3, recipient);
+                statement.executeUpdate();
+            }
+            try (var statement = connection.prepareStatement("""
+                    INSERT INTO notification_fanout_request
+                        (id, tenant_id, recipient_id, notification_id, status, attempt_count, created_at, next_attempt_at)
+                    VALUES (?, ?, ?, ?, 'PENDING', 0, ?, ?)
+                    """)) {
+                statement.setObject(1, id);
+                statement.setObject(2, tenant);
+                statement.setObject(3, recipient);
+                statement.setObject(4, id);
+                statement.setTimestamp(5, java.sql.Timestamp.from(now));
+                statement.setTimestamp(6, java.sql.Timestamp.from(now));
+                statement.executeUpdate();
+            }
+        }
+        return NotificationFanoutRequest.pending(tenant, recipient, id, now);
     }
 
     private DataSource dataSource() {

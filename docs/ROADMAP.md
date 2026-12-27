@@ -21,17 +21,18 @@
 - [x] Integrate canonical Reliability JDBC append SPI in the same transaction as a newly inserted inbox row.
 - [x] Define the versioned, minimal notification.created event and stable event identity.
 - [ ] Wire the host canonical appender bean and event registry; verify relay round-trip.
-- [x] Specify durable fan-out lifecycle, routing, lease/fencing, and recovery invariants.
-- [x] Add the framework-neutral host-owned route-resolution port.
-- [x] Add fan-out request domain state, application port, PostgreSQL migration, and JDBC repository.
-- [x] Insert fan-out intent atomically with inbox and Reliability outbox writes.
-- [x] Add fenced persistence of the immutable provider-route snapshot before job materialization.
-- [x] Add the recoverable application worker with bounded retry/backoff and configured-provider validation.
-- [x] Reuse the existing NotificationDeliveryEnqueuer for per-device job creation.
-- [x] Add application and PostgreSQL tests for route snapshot reuse, partial progress, concurrent claims, lease recovery, and fencing (GitHub Actions run #50457648589 passed).
-- [ ] Supply production tenant/recipient route policy and configured provider codes from a real host.
-- [ ] Wire an explicit host scheduler and verify Quarkus 4 startup/composition.
-- [ ] Verify end-to-end resolver failure, restart recovery, and full provider delivery in host integration tests.
+- [x] Specify the durable fan-out request lifecycle, routing contract, lease/fencing rules, and recovery invariants.
+- [x] Add the framework-neutral host-owned route-resolution port with bounded, deterministic route results.
+- [x] Add fan-out request domain state and application persistence port.
+- [x] Add PostgreSQL fan-out request table with tenant/recipient foreign-key scope and due/expired-lease indexes.
+- [x] Insert one fan-out request in the same JDBC transaction as a newly inserted inbox row and Reliability outbox event.
+- [x] Add bounded PostgreSQL SKIP LOCKED claims, expiring leases, and tenant/token-fenced complete/retry/dead transitions.
+- [x] Expose the fan-out repository through Quarkus JDBC composition.
+- [x] Add Testcontainers coverage for concurrent claims, lease recovery, fencing, retry timing, and dead-letter terminal state (CI execution pending).
+- [ ] Add and validate a production host route resolver; do not invent a default provider.
+- [ ] Implement recoverable fan-out worker reusing the existing delivery enqueuer.
+- [ ] Add end-to-end partial-progress, resolver-failure, empty-route, tenant-isolation, and restart recovery tests.
+- [ ] Add dead-letter inspection and audited, idempotent replay for fan-out requests and delivery jobs.
 
 ## N3-O — Fan-out operator operations
 - [x] Audit current dead-letter state, lease fencing, route snapshot, and host security context.
