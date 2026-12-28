@@ -6,7 +6,7 @@ Reusable, provider-neutral notification and inbox capability for Numou products 
 
 Notification owns notification intent, recipient resolution through platform contracts, routing, templates, user preferences, a persistent inbox, and delivery orchestration. It integrates with Numou Event/Reliability, Identity, Tenant, and Security capabilities; it does not replace them.
 
-The persistent inbox is the canonical user-visible record. Push, email, SMS, WhatsApp, and realtime transports are delivery channels.
+The persistent inbox is the canonical user-visible record. Push, email, SMS, WhatsApp, and realtime transports are delivery channels. A channel is distinct from its provider implementation; multiple optional providers may implement the same channel.
 
 ## Modules
 
@@ -35,6 +35,8 @@ Provider adapters must remain optional. Do not add vendor SDKs to domain or appl
 ## Architecture and engineering guidance
 
 - [Architecture](docs/ARCHITECTURE.md)
+- [Channel and Provider Architecture](docs/CHANNEL-PROVIDER-ARCHITECTURE.md)
+- [Optional Messaging Integration Contract](docs/MESSAGING-INTEGRATION.md)
 - [Quarkus 4 migration](docs/QUARKUS-4-MIGRATION.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Engineering rules](AGENTS.md)
@@ -46,6 +48,7 @@ Provider adapters must remain optional. Do not add vendor SDKs to domain or appl
 - Per-channel delivery state, attempts, bounded retries, dead-letter handling, and auditable replay.
 - Tenant isolation enforced at repository and authorization boundaries.
 - Provider credentials and device tokens protected by host-managed secrets/key services.
+- Provider acceptance, delivery, and read observations remain distinct.
 
 ## Build
 
